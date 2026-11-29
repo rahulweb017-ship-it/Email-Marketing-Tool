@@ -3,7 +3,7 @@ import { Flame } from 'lucide-react';
 import { CHANNEL_COLORS, num, pct, type EngagementDist, type HubData } from './types';
 import { Bar, EmptyState, Panel } from './shared';
 
-const SOURCE_LABELS: Record<string, string> = { whatsapp: 'WhatsApp', facebook_ads: 'Facebook Ads', google_ads: 'Google Ads', linkedin: 'LinkedIn' };
+const SOURCE_LABELS: Record<string, string> = { call: 'AI calls', whatsapp: 'WhatsApp', facebook_ads: 'Facebook Ads', google_ads: 'Google Ads', linkedin: 'LinkedIn' };
 const sourceLabel = (src: string | null | undefined) => {
   const key = (src ?? 'other').toLowerCase();
   return SOURCE_LABELS[key] ?? key.replace(/[_-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
@@ -13,6 +13,7 @@ const MIX_META: Record<string, { label: string; color: string }> = {
   email: { label: 'Email', color: CHANNEL_COLORS.emails },
   whatsapp: { label: 'WhatsApp', color: CHANNEL_COLORS.whatsapp },
   social: { label: 'Social', color: CHANNEL_COLORS.social },
+  calls: { label: 'AI calls', color: CHANNEL_COLORS.calls },
 };
 
 export function ChannelMix({ mix }: { mix: HubData['channel_mix'] }) {
@@ -109,6 +110,28 @@ export function WhatsAppFunnel({ whatsapp }: { whatsapp: HubData['whatsapp'] }) 
           {num(whatsapp.needs_human) > 0 && (
             <p className="text-xs text-amber-600 dark:text-amber-400">{num(whatsapp.needs_human)} chats are waiting for a human reply.</p>
           )}
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+export function CallsPanel({ calls }: { calls: HubData['calls'] }) {
+  const placed = num(calls?.placed);
+  return (
+    <Panel title="AI calls" hint="Calls your AI agents placed and answered">
+      {placed === 0 && num(calls?.inbound) === 0 ? (
+        <EmptyState text="No AI calls in this period." cta="Set up AI calling" to="/calls" />
+      ) : (
+        <div className="space-y-3">
+          <Bar label="Placed" value={placed} max={placed} color={CHANNEL_COLORS.calls} />
+          <Bar label="Answered" value={num(calls?.answered)} max={placed} color="#a78bfa" suffix={`${pct(calls?.answered, placed)}%`} />
+          <Bar label="Interested" value={num(calls?.interested)} max={placed} color="#c4b5fd" suffix={`${pct(calls?.interested, calls?.answered)}%`} />
+          <div className="grid grid-cols-3 gap-2 pt-2 text-center">
+            <Stat label="Inbound" value={num(calls?.inbound)} />
+            <Stat label="Minutes" value={num(calls?.minutes)} />
+            <Stat label="Live now" value={num(calls?.live)} />
+          </div>
         </div>
       )}
     </Panel>

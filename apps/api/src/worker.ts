@@ -14,6 +14,7 @@ import { createSocialPublisherWorker } from './workers/social-publisher.worker.j
 import { createSocialMetricsWorker } from './workers/social-metrics.worker.js';
 import { createLeadQualifyWorker } from './workers/lead-qualify.worker.js';
 import { createWhatsAppAiWorker, createWhatsAppCampaignWorker, createWhatsAppInboundWorker } from './workers/whatsapp.worker.js';
+import { createVoiceCampaignWorker, createVoiceDialWorker, createVoiceEventsWorker, createVoicePostCallWorker } from './workers/voice.worker.js';
 
 // Worker intervals
 const CAMPAIGN_SCHEDULER_INTERVAL_MS = 60_000; // 60s
@@ -25,6 +26,9 @@ const ENGAGEMENT_SCORING_INTERVAL_MS = 3_600_000; // 1 hour
 const SOCIAL_SCHEDULE_CHECK_INTERVAL_MS = 60_000; // 60s
 const SOCIAL_METRICS_INTERVAL_MS = 1_800_000; // 30 minutes
 const WHATSAPP_SCHEDULE_CHECK_INTERVAL_MS = 60_000; // 60s
+const VOICE_SCHEDULE_CHECK_INTERVAL_MS = 60_000; // 60s
+const VOICE_DIAL_INTERVAL_MS = 5_000; // 5s; new calls also nudge the dialer directly
+const VOICE_SWEEP_INTERVAL_MS = 60_000; // 60s
 
 console.log('Starting workers...');
 
@@ -46,6 +50,10 @@ const workers = [
   createWhatsAppInboundWorker(),
   createWhatsAppAiWorker(),
   createLeadQualifyWorker(),
+  createVoiceCampaignWorker(),
+  createVoiceDialWorker(),
+  createVoiceEventsWorker(),
+  createVoicePostCallWorker(),
 ];
 
 // Add error logging to all workers
@@ -94,6 +102,18 @@ async function setupRepeatableJobs() {
 
   await queues.whatsappCampaign.upsertJobScheduler('check-scheduled-whatsapp', {
     every: WHATSAPP_SCHEDULE_CHECK_INTERVAL_MS,
+  }, { data: {} });
+
+  await queues.voiceCampaign.upsertJobScheduler('check-scheduled-voice', {
+    every: VOICE_SCHEDULE_CHECK_INTERVAL_MS,
+  }, { data: {} });
+
+  await queues.voiceDial.upsertJobScheduler('dial-tick', {
+    every: VOICE_DIAL_INTERVAL_MS,
+  }, { data: {}, opts: { removeOnComplete: true, removeOnFail: 100 } });
+
+  await queues.voiceDial.upsertJobScheduler('sweep-stale-calls', {
+    every: VOICE_SWEEP_INTERVAL_MS,
   }, { data: {} });
 
   console.log('Repeatable jobs scheduled');

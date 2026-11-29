@@ -70,4 +70,15 @@ export const env = {
   // AI image generation (OpenAI image API)
   OPENAI_API_KEY: process.env.OPENAI_API_KEY || '',
   OPENAI_IMAGE_MODEL: process.env.OPENAI_IMAGE_MODEL || 'gpt-image-1',
+
+  // AI voice calling. Telephony providers must reach the webhooks and the audio WebSocket over public HTTPS/WSS.
+  PUBLIC_BASE_URL: (process.env.PUBLIC_BASE_URL || process.env.APP_URL || 'http://localhost:3001').replace(/\/$/, ''),
+  // Defaults to PUBLIC_BASE_URL with ws(s)://; nginx should proxy /voice/stream to VOICE_PORT
+  VOICE_WS_URL: (process.env.VOICE_WS_URL || '').replace(/\/$/, ''),
+  VOICE_PORT: parseInt(process.env.VOICE_PORT || '3002', 10),
+  // Fast model for live conversation (latency matters more than depth here)
+  AI_VOICE_MODEL: process.env.AI_VOICE_MODEL || 'claude-haiku-5-5',
+  SARVAM_API_KEY: process.env.SARVAM_API_KEY || '',
+  SARVAM_STT_MODEL: process.env.SARVAM_STT_MODEL || 'saaras:v4',
+  SARVAM_TTS_MODEL: process.env.SARVAM_TTS_MODEL || 'bulbul:v3',
 } as const;

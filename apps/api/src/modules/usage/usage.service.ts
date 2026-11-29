@@ -13,6 +13,9 @@ interface OrgLimits {
   max_whatsapp_messages_per_month: number;
   max_whatsapp_accounts: number;
   max_ai_credits_per_month: number;
+  max_call_minutes_per_month: number;
+  max_concurrent_calls: number;
+  max_voice_numbers: number;
   features: Record<string, boolean>;
 }
 
@@ -42,6 +45,9 @@ export async function getOrgLimits(orgId: string): Promise<OrgLimits> {
       'plans.max_whatsapp_messages_per_month',
       'plans.max_whatsapp_accounts',
       'plans.max_ai_credits_per_month',
+      'plans.max_call_minutes_per_month',
+      'plans.max_concurrent_calls',
+      'plans.max_voice_numbers',
       'plans.features',
       'organizations.limits_override',
     )
@@ -65,6 +71,9 @@ export async function getOrgLimits(orgId: string): Promise<OrgLimits> {
     max_whatsapp_messages_per_month: overrides.max_whatsapp_messages_per_month ?? org.max_whatsapp_messages_per_month ?? 0,
     max_whatsapp_accounts: overrides.max_whatsapp_accounts ?? org.max_whatsapp_accounts ?? 0,
     max_ai_credits_per_month: overrides.max_ai_credits_per_month ?? org.max_ai_credits_per_month ?? 0,
+    max_call_minutes_per_month: overrides.max_call_minutes_per_month ?? org.max_call_minutes_per_month ?? 0,
+    max_concurrent_calls: overrides.max_concurrent_calls ?? org.max_concurrent_calls ?? 0,
+    max_voice_numbers: overrides.max_voice_numbers ?? org.max_voice_numbers ?? 0,
     features: { ...planFeatures, ...(overrides.features || {}) },
   };
 
@@ -159,6 +168,29 @@ export async function incrementWhatsAppCounter(orgId: string, count: number = 1)
   if (ttl === -1) {
     await redis.expire(redisKey, 40 * 24 * 60 * 60);
   }
+}
+
+// ─── AI voice calls: minutes per month ───
+
+export async function getCallMinutesUsage(orgId: string): Promise<number> {
+  return parseInt(await redis.get(`org:voice:${orgId}:${getCurrentPeriod()}`) || '0');
+}
+
+/** Throws 402 once the month's call minutes are used up. */
+export async function checkCallMinutes(orgId: string): Promise<void> {
+  const limits = await getOrgLimits(orgId);
+  const used = await getCallMinutesUsage(orgId);
+  if (used >= limits.max_call_minutes_per_month) {
+    throw new AppError(402, `Monthly AI call minutes used up (${limits.max_call_minutes_per_month}). Upgrade your plan to make more calls.`);
+  }
+}
+
+export async function incrementCallMinutes(orgId: string, minutes: number): Promise<void> {
+  if (minutes <= 0) return;
+  const redisKey = `org:voice:${orgId}:${getCurrentPeriod()}`;
+  await redis.incrby(redisKey, minutes);
+  const ttl = await redis.ttl(redisKey);
+  if (ttl === -1) await redis.expire(redisKey, 40 * 24 * 60 * 60);
 }
 
 export async function syncUsageToDB(): Promise<void> {

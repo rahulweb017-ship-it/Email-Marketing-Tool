@@ -179,8 +179,31 @@ async function automationsSection(orgId: string, from: Date) {
   return { active: n(active?.c), contacts_in_progress: n(participants?.c), emails_sent: emails };
 }
 
+async function callsSection(orgId: string, from: Date) {
+  const r: any = await db('calls').where('org_id', orgId).where('created_at', '>=', from).whereNot('source', 'browser_test')
+    .select(
+      db.raw(`COUNT(*) FILTER (WHERE status NOT IN ('queued', 'canceled')) AS placed`),
+      db.raw('COUNT(*) FILTER (WHERE answered_at IS NOT NULL) AS answered'),
+      db.raw(`COUNT(*) FILTER (WHERE direction = 'inbound') AS inbound`),
+      db.raw(`COUNT(*) FILTER (WHERE outcome IN ('interested', 'callback_requested')) AS interested`),
+      db.raw(`COUNT(*) FILTER (WHERE status IN ('dialing', 'ringing', 'in_progress')) AS live`),
+      db.raw('COALESCE(SUM(billed_minutes), 0) AS minutes'),
+    ).first();
+  const placed = n(r?.placed);
+  const answered = n(r?.answered);
+  return {
+    placed,
+    answered,
+    answer_rate: rate(answered, placed),
+    inbound: n(r?.inbound),
+    interested: n(r?.interested),
+    live: n(r?.live),
+    minutes: n(r?.minutes),
+  };
+}
+
 async function dailySection(orgId: string, from: Date, days: number) {
-  const [emails, whatsapp, social, leads, contacts] = await Promise.all([
+  const [emails, whatsapp, social, leads, contacts, calls] = await Promise.all([
     safe('daily.emails', () => db('mailing_traces').join('campaigns', 'campaigns.id', 'mailing_traces.campaign_id')
       .where('campaigns.org_id', orgId).where('mailing_traces.sent_at', '>=', from)
       .select(dayExpr('mailing_traces.sent_at'), db.raw('COUNT(*) AS count')).groupByRaw('1') as Promise<DayRows>),
@@ -193,9 +216,11 @@ async function dailySection(orgId: string, from: Date, days: number) {
       .select(dayExpr('created_at'), db.raw('COUNT(*) AS count')).groupByRaw('1') as Promise<DayRows>),
     safe('daily.contacts', () => db('contacts').where('org_id', orgId).where('created_at', '>=', from)
       .select(dayExpr('created_at'), db.raw('COUNT(*) AS count')).groupByRaw('1') as Promise<DayRows>),
+    safe('daily.calls', () => db('calls').where('org_id', orgId).where('created_at', '>=', from).whereNotNull('answered_at').whereNot('source', 'browser_test')
+      .select(dayExpr('created_at'), db.raw('COUNT(*) AS count')).groupByRaw('1') as Promise<DayRows>),
   ]);
-  return zeroFillDaily(dayKeys(days), { emails, whatsapp, social, leads, contacts },
-    ['emails', 'whatsapp', 'social', 'leads', 'contacts'] as const);
+  return zeroFillDaily(dayKeys(days), { emails, whatsapp, social, leads, contacts, calls },
+    ['emails', 'whatsapp', 'social', 'leads', 'contacts', 'calls'] as const);
 }
 
 async function recentSection(orgId: string) {
@@ -237,6 +262,18 @@ async function recentSection(orgId: string) {
         at: iso(r.at),
       }));
     }),
+    safe('recent.calls', async (): Promise<RecentItem[]> => {
+      const rows = await db('calls as c').leftJoin('contacts as ct', 'ct.id', 'c.contact_id')
+        .where('c.org_id', orgId).whereNotNull('c.answered_at').whereNot('c.source', 'browser_test')
+        .select('c.direction', 'c.to_e164', 'c.from_e164', 'c.outcome', 'c.summary', 'ct.first_name', 'ct.last_name', 'c.answered_at as at')
+        .orderBy('c.answered_at', 'desc').limit(limit);
+      return rows.map((r: any) => ({
+        type: 'call',
+        title: [r.first_name, r.last_name].filter(Boolean).join(' ') || (r.direction === 'inbound' ? r.from_e164 : r.to_e164),
+        subtitle: r.summary ? String(r.summary).slice(0, 80) : `${r.direction === 'inbound' ? 'Inbound' : 'Outbound'} AI call${r.outcome ? ` (${String(r.outcome).replace(/_/g, ' ')})` : ''}`,
+        at: iso(r.at),
+      }));
+    }),
     safe('recent.social', async (): Promise<RecentItem[]> => {
       const rows = await db('social_posts').where({ org_id: orgId, status: 'published' }).whereNotNull('published_at')
         .select('content', 'published_at as at').orderBy('published_at', 'desc').limit(limit);
@@ -259,7 +296,7 @@ async function recentSection(orgId: string) {
 export async function getHub(orgId: string, days: number) {
   const to = new Date();
   const from = new Date(to.getTime() - days * 86_400_000);
-  const [contacts, email, transactional, whatsapp, social, leads, automations, daily, recent] = await Promise.all([
+  const [contacts, email, transactional, whatsapp, social, leads, automations, calls, daily, recent] = await Promise.all([
     safe('contacts', () => contactsSection(orgId, from)),
     safe('email', () => emailSection(orgId, from)),
     safe('transactional', () => transactionalSection(orgId, from)),
@@ -267,6 +304,7 @@ export async function getHub(orgId: string, days: number) {
     safe('social', () => socialSection(orgId, from)),
     safe('leads', () => leadsSection(orgId, from)),
     safe('automations', () => automationsSection(orgId, from)),
+    safe('calls', () => callsSection(orgId, from)),
     safe('daily', () => dailySection(orgId, from, days)),
     safe('recent', () => recentSection(orgId)),
   ]);
@@ -274,11 +312,12 @@ export async function getHub(orgId: string, days: number) {
     { channel: 'email', messages: (email?.sent ?? 0) + (transactional?.sent ?? 0) },
     { channel: 'whatsapp', messages: (whatsapp?.sent ?? 0) + (whatsapp?.inbound ?? 0) },
     { channel: 'social', messages: social?.published ?? 0 },
+    { channel: 'calls', messages: calls?.answered ?? 0 },
   ];
   return {
     range: { days, from: from.toISOString(), to: to.toISOString() },
-    contacts, email, transactional, whatsapp, social, leads, automations,
-    daily: daily ?? zeroFillDaily(dayKeys(days), {}, ['emails', 'whatsapp', 'social', 'leads', 'contacts'] as const),
+    contacts, email, transactional, whatsapp, social, leads, automations, calls,
+    daily: daily ?? zeroFillDaily(dayKeys(days), {}, ['emails', 'whatsapp', 'social', 'leads', 'contacts', 'calls'] as const),
     channel_mix,
     recent: recent ?? [],
   };

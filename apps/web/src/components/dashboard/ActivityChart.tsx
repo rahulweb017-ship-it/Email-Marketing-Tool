@@ -7,6 +7,7 @@ const SERIES = [
   { key: 'emails', name: 'Emails sent' },
   { key: 'whatsapp', name: 'WhatsApp messages' },
   { key: 'social', name: 'Social posts' },
+  { key: 'calls', name: 'Answered AI calls' },
   { key: 'leads', name: 'New leads' },
 ] as const;
 

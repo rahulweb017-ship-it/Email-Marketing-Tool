@@ -1,6 +1,6 @@
 // Pure helpers for the leads inbox. No I/O so they can be unit tested.
 
-export const LEAD_SOURCES = ['whatsapp', 'email', 'website', 'social', 'ads', 'manual', 'api'] as const;
+export const LEAD_SOURCES = ['whatsapp', 'call', 'email', 'website', 'social', 'ads', 'manual', 'api'] as const;
 export type LeadSource = (typeof LEAD_SOURCES)[number];
 
 export const LEAD_STATUSES = ['new', 'contacted', 'qualified', 'unqualified', 'converted'] as const;

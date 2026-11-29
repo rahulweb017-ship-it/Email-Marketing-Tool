@@ -11,7 +11,7 @@ import { DashboardSkeleton } from '../components/ui/Skeleton';
 import KpiCards, { type Kpi } from '../components/dashboard/KpiCards';
 import ActivityChart from '../components/dashboard/ActivityChart';
 import RecentFeed from '../components/dashboard/RecentFeed';
-import { ChannelMix, EmailFunnel, EngagementPanel, LeadsPanel, SocialPanel, WhatsAppFunnel } from '../components/dashboard/ChannelPanels';
+import { CallsPanel, ChannelMix, EmailFunnel, EngagementPanel, LeadsPanel, SocialPanel, WhatsAppFunnel } from '../components/dashboard/ChannelPanels';
 import { num, pct, type EngagementDist, type HubData } from '../components/dashboard/types';
 
 const PERIODS = [7, 30, 90] as const;
@@ -154,6 +154,7 @@ export default function DashboardPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
             <EmailFunnel email={hub.email} transactional={hub.transactional} />
             <WhatsAppFunnel whatsapp={hub.whatsapp} />
+            <CallsPanel calls={hub.calls} />
             <SocialPanel social={hub.social} />
             <LeadsPanel leads={hub.leads} />
             <EngagementPanel dist={engagement} />

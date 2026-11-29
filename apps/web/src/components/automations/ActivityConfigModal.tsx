@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { X, Plus, Trash2 } from 'lucide-react';
 import api from '../../api/client';
+import { listVoiceAgents, listVoiceNumbers, type VoiceAgent, type VoiceNumber } from '../../api/voice';
 
 interface Activity {
   id: string;
@@ -61,6 +62,7 @@ const ACTION_TYPES = [
   { value: 'remove_from_list', label: 'Remove from List' },
   { value: 'update_field', label: 'Update Field' },
   { value: 'webhook', label: 'Webhook' },
+  { value: 'ai_call', label: 'AI phone call' },
 ];
 
 const INTERVAL_UNITS = ['minutes', 'hours', 'days', 'weeks'];
@@ -191,6 +193,10 @@ function ActionConfig({ activity, onClose, onSaved }: Props) {
   const [field, setField] = useState<string>((config.field as string) || '');
   const [value, setValue] = useState<string>((config.value as string) || '');
   const [webhookUrl, setWebhookUrl] = useState<string>((config.webhook_url as string) || '');
+  const [agentId, setAgentId] = useState<string>((config.agent_id as string) || '');
+  const [numberId, setNumberId] = useState<string>((config.number_id as string) || '');
+  const [voiceAgents, setVoiceAgents] = useState<VoiceAgent[]>([]);
+  const [voiceNumbers, setVoiceNumbers] = useState<VoiceNumber[]>([]);
   const [tags, setTags] = useState<{ id: string; name: string }[]>([]);
   const [lists, setLists] = useState<{ id: string; name: string }[]>([]);
   const [saving, setSaving] = useState(false);
@@ -200,6 +206,14 @@ function ActionConfig({ activity, onClose, onSaved }: Props) {
     api.get('/automations/lists').then((r) => setLists(r.data)).catch(() => {});
   }, []);
 
+  useEffect(() => {
+    if (actionType !== 'ai_call') return;
+    Promise.all([listVoiceAgents(), listVoiceNumbers()]).then(([a, n]) => {
+      setVoiceAgents(a.filter((x) => x.is_active));
+      setVoiceNumbers(n.filter((x) => x.is_active));
+    }).catch(() => {});
+  }, [actionType]);
+
   const save = async () => {
     setSaving(true);
     try {
@@ -208,6 +222,7 @@ function ActionConfig({ activity, onClose, onSaved }: Props) {
       if (actionType === 'add_to_list' || actionType === 'remove_from_list') actionConfig.list_id = listId;
       if (actionType === 'update_field') { actionConfig.field = field; actionConfig.value = value; }
       if (actionType === 'webhook') actionConfig.webhook_url = webhookUrl;
+      if (actionType === 'ai_call') { actionConfig.agent_id = agentId; actionConfig.number_id = numberId; }
 
       await api.patch(`/automations/activities/${activity.id}`, { action_config: actionConfig });
       onSaved();
@@ -278,9 +293,31 @@ function ActionConfig({ activity, onClose, onSaved }: Props) {
         </div>
       )}
 
+      {actionType === 'ai_call' && (
+        <>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">AI agent</label>
+            <select value={agentId} onChange={(e) => setAgentId(e.target.value)}
+              className="w-full text-sm border rounded-lg px-3 py-2 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-200">
+              <option value="">Select an agent...</option>
+              {voiceAgents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Call from</label>
+            <select value={numberId} onChange={(e) => setNumberId(e.target.value)}
+              className="w-full text-sm border rounded-lg px-3 py-2 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-200">
+              <option value="">Select a number...</option>
+              {voiceNumbers.map((n) => <option key={n.id} value={n.id}>{n.label ? `${n.label} · ` : ''}{n.phone_e164}</option>)}
+            </select>
+          </div>
+          <p className="text-xs text-gray-500">The contact is called once they reach this step (between 9 AM and 9 PM IST). Contacts without a phone number or who opted out of calls are skipped.</p>
+        </>
+      )}
+
       <div className="flex justify-end gap-2 pt-4 border-t dark:border-gray-700">
         <button onClick={onClose} className="px-4 py-2 text-sm text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg">Cancel</button>
-        <button onClick={save} disabled={saving || !actionType}
+        <button onClick={save} disabled={saving || !actionType || (actionType === 'ai_call' && (!agentId || !numberId))}
           className="px-4 py-2 text-sm bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50">
           {saving ? 'Saving...' : 'Save'}
         </button>

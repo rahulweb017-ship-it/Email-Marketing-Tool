@@ -40,6 +40,13 @@ import WhatsAppCampaignsPage from './pages/whatsapp/WhatsAppCampaignsPage';
 import WhatsAppCampaignDetailPage from './pages/whatsapp/WhatsAppCampaignDetailPage';
 import WhatsAppTemplatesPage from './pages/whatsapp/WhatsAppTemplatesPage';
 import WhatsAppAIPage from './pages/whatsapp/WhatsAppAIPage';
+import VoiceDashboardPage from './pages/voice/VoiceDashboardPage';
+import VoiceCallsPage from './pages/voice/VoiceCallsPage';
+import VoiceCallDetailPage from './pages/voice/VoiceCallDetailPage';
+import VoiceAgentsPage from './pages/voice/VoiceAgentsPage';
+import VoiceCampaignsPage from './pages/voice/VoiceCampaignsPage';
+import VoiceCampaignDetailPage from './pages/voice/VoiceCampaignDetailPage';
+import VoiceNumbersPage from './pages/voice/VoiceNumbersPage';
 import EnquiriesPage from './pages/super-admin/EnquiriesPage';
 import HomePage from './pages/site/HomePage';
 import AboutPage from './pages/site/AboutPage';
@@ -186,6 +193,13 @@ export default function App() {
                 <Route path="/whatsapp/templates" element={<WhatsAppTemplatesPage />} />
                 <Route path="/whatsapp/accounts" element={<WhatsAppAccountsPage />} />
                 <Route path="/whatsapp/ai" element={<WhatsAppAIPage />} />
+                <Route path="/calls" element={<VoiceDashboardPage />} />
+                <Route path="/calls/log" element={<VoiceCallsPage />} />
+                <Route path="/calls/log/:id" element={<VoiceCallDetailPage />} />
+                <Route path="/calls/agents" element={<VoiceAgentsPage />} />
+                <Route path="/calls/campaigns" element={<VoiceCampaignsPage />} />
+                <Route path="/calls/campaigns/:id" element={<VoiceCampaignDetailPage />} />
+                <Route path="/calls/numbers" element={<VoiceNumbersPage />} />
                 {/* <Route path="/forms" element={<SignupFormsPage />} /> Hidden — managed from super admin */}
                 <Route path="/settings" element={<SettingsPage />} />
               </Routes>

@@ -123,6 +123,7 @@ const ACTION_TYPE_LABELS: Record<string, string> = {
   remove_from_list: 'Remove from List',
   update_field: 'Update Field',
   webhook: 'Webhook',
+  ai_call: 'AI phone call',
 };
 
 const OPERATOR_LABELS: Record<string, string> = {

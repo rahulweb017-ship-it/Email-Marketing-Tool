@@ -3,6 +3,8 @@ import { v4 as uuidv4 } from 'uuid';
 import { db } from '../config/database.js';
 import { redis } from '../config/redis.js';
 import { emailSendQueue } from '../config/queue.js';
+import { queueCall } from '../modules/voice/voice-calls.service.js';
+import { getOrgLimits } from '../modules/usage/usage.service.js';
 
 // Children scheduled as soon as the parent step runs. "Not opened/clicked/replied" steps wait out
 // their interval and are cancelled by the event worker if the contact does engage.
@@ -266,6 +268,23 @@ async function executeActionActivity(trace: Record<string, unknown>) {
     case 'update_field':
       if (config.field && UPDATABLE_FIELDS.has(config.field) && config.value !== undefined) {
         await db('contacts').where('id', contactId).update({ [config.field]: config.value, updated_at: new Date() });
+      }
+      break;
+
+    case 'ai_call':
+      // Queue an AI phone call to the contact; the voice dialer places it inside the 09:00-21:00 window.
+      if (config.agent_id && config.number_id) {
+        const limits = await getOrgLimits(trace.org_id as string);
+        if (!limits.features?.voice) break;
+        try {
+          await queueCall({
+            orgId: trace.org_id as string, agentId: config.agent_id, numberId: config.number_id,
+            contactId, source: 'automation',
+          });
+        } catch (err) {
+          // No phone, opted out, minutes used up: skip this contact, keep the automation running
+          console.warn(`Automation AI call skipped for contact ${contactId}: ${(err as Error).message}`);
+        }
       }
       break;
 

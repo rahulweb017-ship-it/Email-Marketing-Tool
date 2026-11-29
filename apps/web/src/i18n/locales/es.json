@@ -13,7 +13,8 @@
     "forms": "Formularios",
     "settings": "Configuracion",
     "social": "Redes Sociales",
-    "whatsapp": "WhatsApp"
+    "whatsapp": "WhatsApp",
+    "calls": "Llamadas IA"
   },
   "common": {
     "save": "Guardar",

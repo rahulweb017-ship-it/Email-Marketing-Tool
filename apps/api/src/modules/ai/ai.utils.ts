@@ -16,6 +16,7 @@ export const AI_CREDIT_COSTS = {
   lead_qualify: 1,
   copilot_message: 2,
   image_generate: 10,
+  voice_post_call: 1,
 } as const;
 
 export type AiFeature = keyof typeof AI_CREDIT_COSTS;

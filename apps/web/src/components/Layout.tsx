@@ -7,7 +7,7 @@ import { useThemeStore } from '../stores/theme.store';
 import {
   LayoutDashboard, Users, ListChecks, Send, FileText,
   Workflow, Settings, LogOut, Globe, ChevronDown,
-  Sun, Moon, Monitor, Search, Filter, Zap, Share2, MessageCircle, Sparkles, Inbox, Lightbulb,
+  Sun, Moon, Monitor, Search, Filter, Zap, Share2, MessageCircle, Sparkles, Inbox, Lightbulb, PhoneCall,
 } from 'lucide-react';
 import clsx from 'clsx';
 import ToastContainer from './ui/Toast';
@@ -48,6 +48,7 @@ const navGroups: { title: string; items: { path: string; labelKey: string; icon:
     title: 'Channels',
     items: [
       { path: '/whatsapp', labelKey: 'nav.whatsapp', icon: MessageCircle, hint: 'Campaigns and customer chat' },
+      { path: '/calls', labelKey: 'nav.calls', icon: PhoneCall, hint: 'AI phone calls in Hindi, English & more' },
       { path: '/social', labelKey: 'nav.social', icon: Share2, hint: 'Schedule social posts' },
     ],
   },

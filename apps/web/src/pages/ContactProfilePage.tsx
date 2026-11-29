@@ -18,8 +18,10 @@ import {
   CheckCircle,
   Zap,
   MessageCircle,
+  PhoneCall,
 } from 'lucide-react';
 import SendWhatsAppModal from '../components/whatsapp/SendWhatsAppModal';
+import CallContactModal from '../components/voice/CallContactModal';
 import { getContactWaActivity } from '../api/whatsapp';
 import api from '../api/client';
 import { getContactConsent, grantConsent, revokeConsent } from '../api/consent';
@@ -127,6 +129,7 @@ export default function ContactProfilePage() {
 
   const [validating, setValidating] = useState(false);
   const [waOpen, setWaOpen] = useState(false);
+  const [callOpen, setCallOpen] = useState(false);
   const [waActivity, setWaActivity] = useState<Awaited<ReturnType<typeof getContactWaActivity>>>([]);
   const fetchWaActivity = useCallback(async () => {
     if (!id) return;
@@ -310,6 +313,14 @@ export default function ContactProfilePage() {
               className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors"
             >
               <MessageCircle className="h-4 w-4" /> WhatsApp
+            </button>
+          )}
+          {contact.phone && (
+            <button
+              onClick={() => setCallOpen(true)}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium bg-violet-600 text-white rounded-lg hover:bg-violet-700 transition-colors"
+            >
+              <PhoneCall className="h-4 w-4" /> Call with AI
             </button>
           )}
         </div>
@@ -716,6 +727,7 @@ export default function ContactProfilePage() {
           </motion.div>
         </div>
       </div>
+      <CallContactModal open={callOpen} contactId={contact.id} onClose={() => setCallOpen(false)} />
       <SendWhatsAppModal open={waOpen} contactId={contact.id} onClose={() => setWaOpen(false)} onSent={fetchWaActivity} />
     </motion.div>
   );

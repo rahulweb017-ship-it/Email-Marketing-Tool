@@ -22,6 +22,10 @@ export const whatsappInboundQueue = new Queue('whatsapp-inbound', defaultOpts);
 export const whatsappAiQueue = new Queue('whatsapp-ai-reply', defaultOpts);
 export const whatsappSessionQueue = new Queue('whatsapp-session', defaultOpts);
 export const leadQualifyQueue = new Queue('lead-qualify', defaultOpts);
+export const voiceCampaignQueue = new Queue('voice-campaign', defaultOpts);
+export const voiceDialQueue = new Queue('voice-dial', defaultOpts);
+export const voiceEventsQueue = new Queue('voice-events', defaultOpts);
+export const voicePostCallQueue = new Queue('voice-post-call', defaultOpts);
 
 export const queues = {
   emailSend: emailSendQueue,
@@ -43,4 +47,8 @@ export const queues = {
   whatsappAi: whatsappAiQueue,
   whatsappSession: whatsappSessionQueue,
   leadQualify: leadQualifyQueue,
+  voiceCampaign: voiceCampaignQueue,
+  voiceDial: voiceDialQueue,
+  voiceEvents: voiceEventsQueue,
+  voicePostCall: voicePostCallQueue,
 };

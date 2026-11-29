@@ -1,4 +1,4 @@
-export interface HubDaily { date: string; emails: number; whatsapp: number; social: number; leads: number; contacts: number }
+export interface HubDaily { date: string; emails: number; whatsapp: number; social: number; leads: number; contacts: number; calls?: number }
 export interface HubRecent { type: string; title: string; subtitle: string; at: string }
 
 export interface HubData {
@@ -19,6 +19,7 @@ export interface HubData {
   } | null;
   leads?: { new?: number; hot?: number; converted?: number; open?: number; by_source?: Array<{ source: string; count: number }> } | null;
   automations?: { active?: number; contacts_in_progress?: number; emails_sent?: number | null } | null;
+  calls?: { placed?: number; answered?: number; answer_rate?: number; inbound?: number; interested?: number; live?: number; minutes?: number } | null;
   daily?: HubDaily[];
   channel_mix?: Array<{ channel: string; messages: number }>;
   recent?: HubRecent[];
@@ -32,6 +33,7 @@ export const CHANNEL_COLORS = {
   social: '#2563eb',
   leads: '#f59e0b',
   contacts: '#6b7280',
+  calls: '#7c3aed',
 } as const;
 
 export const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : Number(v) || 0);

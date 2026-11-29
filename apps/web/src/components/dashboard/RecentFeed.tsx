@@ -1,5 +1,5 @@
 import { formatDistanceToNow } from 'date-fns';
-import { Eye, MousePointerClick, Target, MessageCircle, Share2, UserPlus, Activity, type LucideIcon } from 'lucide-react';
+import { Eye, MousePointerClick, Target, MessageCircle, Share2, UserPlus, Activity, PhoneCall, type LucideIcon } from 'lucide-react';
 import type { HubRecent } from './types';
 import { EmptyState, Panel } from './shared';
 
@@ -8,6 +8,7 @@ const TYPES: Record<string, { icon: LucideIcon; cls: string }> = {
   email_click: { icon: MousePointerClick, cls: 'text-rose-600 bg-rose-50 dark:bg-rose-900/30 dark:text-rose-300' },
   lead: { icon: Target, cls: 'text-amber-600 bg-amber-50 dark:bg-amber-900/30 dark:text-amber-300' },
   whatsapp_in: { icon: MessageCircle, cls: 'text-green-600 bg-green-50 dark:bg-green-900/30 dark:text-green-300' },
+  call: { icon: PhoneCall, cls: 'text-violet-600 bg-violet-50 dark:bg-violet-900/30 dark:text-violet-300' },
   social_post: { icon: Share2, cls: 'text-blue-600 bg-blue-50 dark:bg-blue-900/30 dark:text-blue-300' },
   contact: { icon: UserPlus, cls: 'text-gray-600 bg-gray-100 dark:bg-gray-700 dark:text-gray-300' },
 };
