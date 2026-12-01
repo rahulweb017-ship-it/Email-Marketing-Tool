@@ -1,6 +1,6 @@
 // Owns the long-lived QR-linked WhatsApp sockets (Baileys). Runs only in the whatsapp-gateway process.
 import makeWASocket, {
-  DisconnectReason, fetchLatestBaileysVersion, makeCacheableSignalKeyStore, type WASocket, type WAMessage,
+  DisconnectReason, fetchLatestBaileysVersion, fetchLatestWaWebVersion, makeCacheableSignalKeyStore, type WASocket, type WAMessage,
 } from '@whiskeysockets/baileys';
 import pino from 'pino';
 import { db } from '../../../config/database.js';
@@ -14,6 +14,10 @@ import { useDbAuthState } from './db-auth-state.js';
 
 const logger = pino({ level: process.env.WA_LOG_LEVEL || 'silent' });
 const MAX_RECONNECTS = 6;
+/** WhatsApp rejects clients reporting an old WhatsApp Web version (close code 405), so re-read it every few hours. */
+const VERSION_MAX_AGE_MS = 6 * 3600_000;
+/** Close code WhatsApp uses when it refuses the connection outright, e.g. an outdated client version. */
+const CONNECTION_REFUSED = 405;
 
 interface Session {
   sock: WASocket;
@@ -56,14 +60,34 @@ export class SessionManager {
   private sessions = new Map<string, Session>();
   private reconnects = new Map<string, number>();
   private version: [number, number, number] | undefined;
+  private versionAt = 0;
 
-  async start() {
+  /**
+   * The WhatsApp Web version to announce. Read live from web.whatsapp.com; the list published with
+   * Baileys lags behind and WhatsApp refuses outdated versions (405) before even showing a QR.
+   */
+  private async refreshVersion(force = false) {
+    if (!force && this.version && Date.now() - this.versionAt < VERSION_MAX_AGE_MS) return;
+    try {
+      const live = await fetchLatestWaWebVersion({});
+      if (live.isLatest && live.version) {
+        this.version = live.version as [number, number, number];
+        this.versionAt = Date.now();
+        console.log(`[wa-gateway] WhatsApp Web version ${this.version.join('.')}`);
+        return;
+      }
+    } catch { /* fall through */ }
     try {
       const { version } = await fetchLatestBaileysVersion();
-      this.version = version;
+      if (!this.version) this.version = version;
+      console.warn(`[wa-gateway] Could not read the live WhatsApp Web version; using ${this.version?.join('.')}`);
     } catch {
       console.warn('[wa-gateway] Could not fetch the latest WhatsApp Web version; using the library default');
     }
+  }
+
+  async start() {
+    await this.refreshVersion();
     // Reconnect numbers that were linked before this process restarted
     const accounts = await db('whatsapp_accounts as a')
       .where('a.provider', 'web_qr')
@@ -93,6 +117,7 @@ export class SessionManager {
       this.sessions.delete(accountId);
     }
 
+    await this.refreshVersion();
     const { state, saveCreds, clear } = await useDbAuthState(accountId);
     const sock = makeWASocket({
       auth: { creds: state.creds, keys: makeCacheableSignalKeyStore(state.keys, logger) },
@@ -189,6 +214,18 @@ export class SessionManager {
     if (code === DisconnectReason.connectionReplaced) {
       await pauseAccount(accountId, 'This session was opened somewhere else, so it was closed here. Click Reconnect to take it back.', 'error');
       return;
+    }
+    if (code === CONNECTION_REFUSED) {
+      // Usually an outdated WhatsApp Web version: re-read it so the next Connect / reconnect uses the current one
+      console.warn(`[wa-gateway] ${accountId} refused by WhatsApp (405); refreshing the WhatsApp Web version`);
+      await this.refreshVersion(true);
+      if (!wasLinked) {
+        await redis.del(`wa:qr:${accountId}`);
+        await db('whatsapp_accounts').where('id', accountId).update({
+          status: 'disconnected', last_error: 'WhatsApp refused the connection (405). Click Connect to try again.', updated_at: new Date(),
+        });
+        return;
+      }
     }
     if (!wasLinked) {
       // QR shown but never scanned
