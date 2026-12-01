@@ -55,6 +55,30 @@ export function mapProviderStatus(provider: string, raw: string | undefined | nu
   return common[s] ?? null;
 }
 
+/**
+ * Sarvam voices come in two families with different names and prices. Flash voices
+ * (bulbul:v4-flash, ₹2 per 1,000 characters) are named name_language_style, e.g. "ritu_hi_customer".
+ * Classic voices (bulbul:v3, ₹3) are plain names like "priya". The voice decides the model, so agents
+ * saved with a classic voice keep working.
+ */
+export const TTS_FLASH_MODEL = 'bulbul:v4-flash';
+export function ttsModelFor(speaker: string, classicModel: string): string {
+  return speaker.includes('_') ? TTS_FLASH_MODEL : classicModel;
+}
+
+/** Default Flash voice per language: conversational / customer-care styles suit phone calls. */
+export const DEFAULT_VOICES: Record<VoiceLanguage, string> = {
+  'hi-IN': 'simran_enhi_customer',
+  'en-IN': 'simran_en_customer',
+  'ta-IN': 'gokul_ta_narration',
+  'te-IN': 'kavitha_te_conversation',
+  'kn-IN': 'chaitra_kn_conversation',
+};
+
+export function voiceFor(voices: Record<string, string>, language: string, defaultLanguage: string): string {
+  return voices[language] || (isVoiceLanguage(language) ? DEFAULT_VOICES[language] : '') || voices[defaultLanguage] || DEFAULT_VOICES['hi-IN'];
+}
+
 /** "HH:MM" -> minutes after midnight. */
 function minutesOf(hhmm: string): number {
   const [h, m] = hhmm.split(':').map((n) => parseInt(n, 10));
@@ -134,6 +158,12 @@ export function takeSentences(buffer: string, minChars = 12): { sentences: strin
   }
   rest = pending + buffer.slice(start);
   return { sentences, rest };
+}
+
+/** Split finished text (not a stream) into speakable sentences, keeping the last one. */
+export function splitSentences(text: string, minChars = 12): string[] {
+  const { sentences, rest } = takeSentences(`${text.trim()} `, minChars);
+  return rest.trim() ? [...sentences, rest.trim()] : sentences;
 }
 
 /** Fill {{first_name}}-style placeholders for the greeting. Unknown values fall back to the pipe default or nothing. */

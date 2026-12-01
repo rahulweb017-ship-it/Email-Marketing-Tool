@@ -9,7 +9,7 @@ import ConfirmDialog from '../../components/ui/ConfirmDialog';
 import EmptyState from '../../components/ui/EmptyState';
 import { CardGridSkeleton } from '../../components/ui/Skeleton';
 import { useToastStore } from '../../stores/toast.store';
-import { LANGUAGES, VOICES, apiError, deleteVoiceAgent, listVoiceAgents, type VoiceAgent } from '../../api/voice';
+import { LANGUAGES, apiError, deleteVoiceAgent, listVoiceAgents, voiceFor, voiceName, type VoiceAgent } from '../../api/voice';
 
 export default function VoiceAgentsPage() {
   const addToast = useToastStore((s) => s.addToast);
@@ -36,7 +36,6 @@ export default function VoiceAgentsPage() {
     finally { setBusy(false); }
   };
 
-  const voiceName = (id: string) => VOICES.find((v) => v.id === id)?.label.split(' ')[0] || id;
 
   return (
     <div>
@@ -57,7 +56,7 @@ export default function VoiceAgentsPage() {
                   <div className="h-10 w-10 rounded-full bg-violet-100 dark:bg-violet-900/40 flex items-center justify-center"><Bot className="h-5 w-5 text-violet-600" /></div>
                   <div>
                     <h3 className="font-semibold text-gray-900 dark:text-gray-100">{a.name}</h3>
-                    <p className="text-xs text-gray-500">Speaks as {a.agent_name} · {voiceName(a.voices[a.default_language] || 'priya')}'s voice</p>
+                    <p className="text-xs text-gray-500">Speaks as {a.agent_name} · {voiceName(voiceFor(a.voices, a.default_language))}'s voice</p>
                   </div>
                 </div>
                 {!a.is_active && <Badge variant="neutral">Off</Badge>}

@@ -3,6 +3,7 @@
 // https://docs.sarvam.ai/api-reference-docs/text-to-speech/convert
 import { env } from '../../../config/env.js';
 import { pcmToWav, stripWavHeader } from '../runtime/audio.js';
+import { ttsModelFor } from '../voice.utils.js';
 
 const BASE = 'https://api.sarvam.ai';
 
@@ -63,7 +64,7 @@ export async function synthesizeMulaw(text: string, opts: SynthesisOptions, sign
       text: text.slice(0, 2500),
       language_code: opts.language,
       speaker: opts.speaker,
-      model: env.SARVAM_TTS_MODEL,
+      model: ttsModelFor(opts.speaker, env.SARVAM_TTS_MODEL),
       pace: opts.pace ?? 1.0,
       speech_sample_rate: 8000,
       output_audio_codec: 'mulaw',
@@ -83,7 +84,7 @@ export async function previewVoice(text: string, opts: SynthesisOptions): Promis
     headers: { 'api-subscription-key': key(), 'Content-Type': 'application/json' },
     body: JSON.stringify({
       text: text.slice(0, 500), language_code: opts.language, speaker: opts.speaker,
-      model: env.SARVAM_TTS_MODEL, pace: opts.pace ?? 1.0, speech_sample_rate: 22050, output_audio_codec: 'wav',
+      model: ttsModelFor(opts.speaker, env.SARVAM_TTS_MODEL), pace: opts.pace ?? 1.0, speech_sample_rate: 22050, output_audio_codec: 'wav',
     }),
     signal: AbortSignal.timeout(15_000),
   });
@@ -92,12 +93,51 @@ export async function previewVoice(text: string, opts: SynthesisOptions): Promis
   return Buffer.from(json.audios?.[0] || '', 'base64');
 }
 
-/** Bulbul v3 voices (lowercase, case-sensitive). Any speaker name the account supports can also be typed in. */
-export const SUGGESTED_VOICES = [
-  { id: 'priya', label: 'Priya (female)' },
-  { id: 'ritu', label: 'Ritu (female)' },
-  { id: 'neha', label: 'Neha (female)' },
-  { id: 'shubh', label: 'Shubh (male)' },
-  { id: 'aditya', label: 'Aditya (male)' },
-  { id: 'rahul', label: 'Rahul (male)' },
+export interface SuggestedVoice {
+  id: string;
+  label: string;
+  /** Languages the voice is made for. Classic voices speak every language. */
+  languages: string[];
+  tier: 'flash' | 'classic';
+}
+
+const ALL = ['hi-IN', 'en-IN', 'ta-IN', 'te-IN', 'kn-IN'];
+const flash = (id: string, label: string, languages: string[]): SuggestedVoice => ({ id, label, languages, tier: 'flash' });
+const classic = (id: string, label: string): SuggestedVoice => ({ id, label, languages: ALL, tier: 'classic' });
+
+/**
+ * Flash voices (bulbul:v4-flash) cost a third less than classic ones (bulbul:v3); the call styles
+ * ("customer", "sales", "conversation") are the ones picked for phone calls. "enhi" voices speak
+ * Hinglish, the way most callers mix Hindi and English.
+ */
+export const SUGGESTED_VOICES: SuggestedVoice[] = [
+  flash('simran_enhi_customer', 'Simran, Hinglish customer care (female)', ['hi-IN', 'en-IN']),
+  flash('ishita_enhi_customer', 'Ishita, Hinglish customer care (female)', ['hi-IN', 'en-IN']),
+  flash('shalini_enhi_customer', 'Shalini, Hinglish customer care (female)', ['hi-IN', 'en-IN']),
+  flash('sunny_enhi_customer', 'Sunny, Hinglish customer care (male)', ['hi-IN', 'en-IN']),
+  flash('shubh_enhi_banking', 'Shubh, Hinglish banking (male)', ['hi-IN', 'en-IN']),
+  flash('ritu_hi_customer', 'Ritu, Hindi customer care (female)', ['hi-IN']),
+  flash('simran_hi_sales', 'Simran, Hindi sales (female)', ['hi-IN']),
+  flash('aarti_hi_customer', 'Aarti, Hindi customer care (female)', ['hi-IN']),
+  flash('shubh_hi_customer', 'Shubh, Hindi customer care (male)', ['hi-IN']),
+  flash('aditya_hi_sales', 'Aditya, Hindi sales (male)', ['hi-IN']),
+  flash('tarun_hi_sales', 'Tarun, Hindi sales (male)', ['hi-IN']),
+  flash('simran_en_customer', 'Simran, English customer care (female)', ['en-IN']),
+  flash('neha_en_customer', 'Neha, English customer care (female)', ['en-IN']),
+  flash('shalini_en_customer', 'Shalini, English customer care (female)', ['en-IN']),
+  flash('dev_en_conversational', 'Dev, English conversational (male)', ['en-IN']),
+  flash('gokul_ta_narration', 'Gokul, Tamil (male)', ['ta-IN']),
+  flash('vijay_ta_narration', 'Vijay, Tamil (male)', ['ta-IN']),
+  flash('aravind_ta_ads', 'Aravind, Tamil (male)', ['ta-IN']),
+  flash('kavitha_te_conversation', 'Kavitha, Telugu (female)', ['te-IN']),
+  flash('pooja_te_conversation', 'Pooja, Telugu (female)', ['te-IN']),
+  flash('tarun_te_narration', 'Tarun, Telugu (male)', ['te-IN']),
+  flash('chaitra_kn_conversation', 'Chaitra, Kannada (female)', ['kn-IN']),
+  flash('chetan_kn_conversation', 'Chetan, Kannada (male)', ['kn-IN']),
+  classic('priya', 'Priya, classic (female)'),
+  classic('ritu', 'Ritu, classic (female)'),
+  classic('neha', 'Neha, classic (female)'),
+  classic('shubh', 'Shubh, classic (male)'),
+  classic('aditya', 'Aditya, classic (male)'),
+  classic('rahul', 'Rahul, classic (male)'),
 ];

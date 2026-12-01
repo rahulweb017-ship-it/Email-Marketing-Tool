@@ -4,7 +4,7 @@ import { MessageCircle, Play, Plus, Square, Trash2 } from 'lucide-react';
 import Modal from '../ui/Modal';
 import { useToastStore } from '../../stores/toast.store';
 import {
-  LANGUAGES, VOICES, apiError, createVoiceAgent, previewVoice, updateVoiceAgent,
+  DEFAULT_VOICES, LANGUAGES, VOICES, apiError, createVoiceAgent, previewVoice, updateVoiceAgent, voiceFor,
   type AgentInput, type AgentWhatsAppMessage, type ExtractionField, type VoiceAgent,
 } from '../../api/voice';
 import { listWaAccounts, listWaTemplates, type WaAccount, type WaTemplate } from '../../api/whatsapp';
@@ -12,14 +12,14 @@ import { inputCls, labelCls, primaryBtn, secondaryBtn } from './VoiceTabs';
 
 const BLANK: AgentInput = {
   name: '',
-  agent_name: 'Priya',
+  agent_name: 'Simran',
   goal: '',
   greeting: 'Namaste {{first_name|ji}}, main {{agent_name}} bol rahi hoon {{business_name}} se. Kya aapke paas do minute hain?',
   instructions: '',
   knowledge: '',
   default_language: 'hi-IN',
   languages: ['hi-IN', 'en-IN'],
-  voices: { 'hi-IN': 'priya', 'en-IN': 'priya' },
+  voices: { 'hi-IN': DEFAULT_VOICES['hi-IN'], 'en-IN': DEFAULT_VOICES['en-IN'] },
   pace: 1,
   max_duration_s: 300,
   transfer_number: null,
@@ -120,7 +120,7 @@ export default function AgentEditor({ open, agent, onClose, onSaved }: {
       const languages = f.languages.includes(code) ? f.languages.filter((l) => l !== code) : [...f.languages, code];
       if (!languages.length) return f;
       const voices = { ...f.voices };
-      if (!voices[code]) voices[code] = f.voices[f.default_language] || 'priya';
+      if (!voices[code]) voices[code] = DEFAULT_VOICES[code] || voiceFor(f.voices, f.default_language);
       return { ...f, languages, voices, default_language: languages.includes(f.default_language) ? f.default_language : languages[0] };
     });
   };
@@ -129,7 +129,7 @@ export default function AgentEditor({ open, agent, onClose, onSaved }: {
     if (playing === lang) { audioRef.current?.pause(); setPlaying(null); return; }
     setPlaying(lang);
     try {
-      const blob = await previewVoice({ language: lang, speaker: form.voices[lang] || 'priya', pace: form.pace });
+      const blob = await previewVoice({ language: lang, speaker: voiceFor(form.voices, lang), pace: form.pace });
       audioRef.current?.pause();
       const audio = new Audio(URL.createObjectURL(blob));
       audioRef.current = audio;
@@ -241,9 +241,14 @@ export default function AgentEditor({ open, agent, onClose, onSaved }: {
             {form.languages.map((code) => (
               <div key={code} className="flex flex-wrap items-center gap-3">
                 <span className="w-36 text-sm text-gray-700 dark:text-gray-300">{LANGUAGES[code]}</span>
-                <select className={`${inputCls} max-w-[200px]`} value={form.voices[code] || 'priya'}
+                <select className={`${inputCls} max-w-[320px]`} value={voiceFor(form.voices, code)}
                   onChange={(e) => set('voices', { ...form.voices, [code]: e.target.value })}>
-                  {VOICES.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
+                  <optgroup label="Flash voices (₹2 per 1,000 characters)">
+                    {VOICES.filter((v) => v.tier === 'flash' && v.languages.includes(code)).map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
+                  </optgroup>
+                  <optgroup label="Classic voices (₹3 per 1,000 characters)">
+                    {VOICES.filter((v) => v.tier === 'classic').map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
+                  </optgroup>
                 </select>
                 <button onClick={() => play(code)} className={secondaryBtn} title="Hear a sample">
                   {playing === code ? <Square className="h-4 w-4" /> : <Play className="h-4 w-4" />} Sample

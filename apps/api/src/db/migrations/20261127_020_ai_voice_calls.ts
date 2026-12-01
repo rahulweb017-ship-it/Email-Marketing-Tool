@@ -31,7 +31,7 @@ export async function up(knex: Knex): Promise<void> {
     t.text('knowledge').notNullable().defaultTo(''); // FAQs, prices, policies the agent may quote
     t.string('default_language', 10).notNullable().defaultTo('hi-IN');
     t.jsonb('languages').notNullable().defaultTo(JSON.stringify(['hi-IN', 'en-IN']));
-    t.jsonb('voices').notNullable().defaultTo('{}'); // {"hi-IN": "priya", "en-IN": "priya"}
+    t.jsonb('voices').notNullable().defaultTo('{}'); // {"hi-IN": "simran_enhi_customer", "en-IN": "simran_en_customer"}; name_lang_style = Flash (bulbul:v4-flash), plain name = classic (bulbul:v3)
     t.float('pace').notNullable().defaultTo(1.0);
     t.integer('max_duration_s').notNullable().defaultTo(300);
     t.string('transfer_number', 20).nullable(); // E.164 of a human to hand over to

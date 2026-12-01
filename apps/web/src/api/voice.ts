@@ -14,14 +14,61 @@ export const LANGUAGES: Record<string, string> = {
   'kn-IN': 'Kannada',
 };
 
-export const VOICES = [
-  { id: 'priya', label: 'Priya (female)' },
-  { id: 'ritu', label: 'Ritu (female)' },
-  { id: 'neha', label: 'Neha (female)' },
-  { id: 'shubh', label: 'Shubh (male)' },
-  { id: 'aditya', label: 'Aditya (male)' },
-  { id: 'rahul', label: 'Rahul (male)' },
+export interface VoiceOption { id: string; label: string; languages: string[]; tier: 'flash' | 'classic' }
+
+const ALL_LANGUAGES = Object.keys(LANGUAGES);
+const flash = (id: string, label: string, languages: string[]): VoiceOption => ({ id, label, languages, tier: 'flash' });
+const classic = (id: string, label: string): VoiceOption => ({ id, label, languages: ALL_LANGUAGES, tier: 'classic' });
+
+/**
+ * Mirrors SUGGESTED_VOICES in apps/api/src/modules/voice/speech/sarvam.ts. Flash voices cost a third less
+ * than classic ones; "Hinglish" voices mix Hindi and English the way most callers do.
+ */
+export const VOICES: VoiceOption[] = [
+  flash('simran_enhi_customer', 'Simran, Hinglish customer care (female)', ['hi-IN', 'en-IN']),
+  flash('ishita_enhi_customer', 'Ishita, Hinglish customer care (female)', ['hi-IN', 'en-IN']),
+  flash('shalini_enhi_customer', 'Shalini, Hinglish customer care (female)', ['hi-IN', 'en-IN']),
+  flash('sunny_enhi_customer', 'Sunny, Hinglish customer care (male)', ['hi-IN', 'en-IN']),
+  flash('shubh_enhi_banking', 'Shubh, Hinglish banking (male)', ['hi-IN', 'en-IN']),
+  flash('ritu_hi_customer', 'Ritu, Hindi customer care (female)', ['hi-IN']),
+  flash('simran_hi_sales', 'Simran, Hindi sales (female)', ['hi-IN']),
+  flash('aarti_hi_customer', 'Aarti, Hindi customer care (female)', ['hi-IN']),
+  flash('shubh_hi_customer', 'Shubh, Hindi customer care (male)', ['hi-IN']),
+  flash('aditya_hi_sales', 'Aditya, Hindi sales (male)', ['hi-IN']),
+  flash('tarun_hi_sales', 'Tarun, Hindi sales (male)', ['hi-IN']),
+  flash('simran_en_customer', 'Simran, English customer care (female)', ['en-IN']),
+  flash('neha_en_customer', 'Neha, English customer care (female)', ['en-IN']),
+  flash('shalini_en_customer', 'Shalini, English customer care (female)', ['en-IN']),
+  flash('dev_en_conversational', 'Dev, English conversational (male)', ['en-IN']),
+  flash('gokul_ta_narration', 'Gokul, Tamil (male)', ['ta-IN']),
+  flash('vijay_ta_narration', 'Vijay, Tamil (male)', ['ta-IN']),
+  flash('aravind_ta_ads', 'Aravind, Tamil (male)', ['ta-IN']),
+  flash('kavitha_te_conversation', 'Kavitha, Telugu (female)', ['te-IN']),
+  flash('pooja_te_conversation', 'Pooja, Telugu (female)', ['te-IN']),
+  flash('tarun_te_narration', 'Tarun, Telugu (male)', ['te-IN']),
+  flash('chaitra_kn_conversation', 'Chaitra, Kannada (female)', ['kn-IN']),
+  flash('chetan_kn_conversation', 'Chetan, Kannada (male)', ['kn-IN']),
+  classic('priya', 'Priya, classic (female)'),
+  classic('ritu', 'Ritu, classic (female)'),
+  classic('neha', 'Neha, classic (female)'),
+  classic('shubh', 'Shubh, classic (male)'),
+  classic('aditya', 'Aditya, classic (male)'),
+  classic('rahul', 'Rahul, classic (male)'),
 ];
+
+/** Same defaults as DEFAULT_VOICES in apps/api/src/modules/voice/voice.utils.ts. */
+export const DEFAULT_VOICES: Record<string, string> = {
+  'hi-IN': 'simran_enhi_customer',
+  'en-IN': 'simran_en_customer',
+  'ta-IN': 'gokul_ta_narration',
+  'te-IN': 'kavitha_te_conversation',
+  'kn-IN': 'chaitra_kn_conversation',
+};
+
+export const voiceFor = (voices: Record<string, string>, lang: string) => voices[lang] || DEFAULT_VOICES[lang] || DEFAULT_VOICES['hi-IN'];
+
+/** Short name for a voice id, e.g. "Simran". */
+export const voiceName = (id: string) => VOICES.find((v) => v.id === id)?.label.split(',')[0] || id;
 
 export interface VoiceAccount { id: string; provider: VoiceProvider; name: string; status: string; last_error: string | null; created_at: string }
 

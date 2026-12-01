@@ -7,8 +7,9 @@ import { db } from '../../../config/database.js';
 import { env } from '../../../config/env.js';
 import type { StreamProtocol, TelephonyProvider } from '../providers/types.js';
 import { synthesizeMulaw, transcribe } from '../speech/sarvam.js';
+import { synthesizeMulawCached } from '../speech/tts-cache.js';
 import { BROWSER_NO_PHONE, queuePostCall, setCallStatus, voiceUrls } from '../voice.shared.js';
-import { cleanForSpeech, fillTemplate, isVoiceLanguage, takeSentences } from '../voice.utils.js';
+import { cleanForSpeech, fillTemplate, isVoiceLanguage, splitSentences, takeSentences, voiceFor } from '../voice.utils.js';
 import { buildSystem, buildTools, fallbackLines, toolInputs, type AgentConfig, type CallPerson, type ToolName } from './agent-brain.js';
 import { sendWhatsAppFromCall } from './call-whatsapp.js';
 import { Vad, mulawToPcm, resample } from './audio.js';
@@ -150,7 +151,8 @@ export class CallSession {
 
     if (greeting) {
       this.recordTurn('agent', greeting);
-      this.speak(greeting, this.turn);
+      // Sentence by sentence and cached: the parts without the caller's name are the same on every call.
+      for (const s of splitSentences(greeting)) this.speak(s, this.turn, true);
       this.markTurnEnd(this.turn);
     } else {
       await this.respond('[call connected: greet the caller and begin]');
@@ -213,7 +215,7 @@ export class CallSession {
     } catch (err: any) {
       this.log('stt failed', err.message);
       if (myTurn !== this.turn) return;
-      this.speak(fallbackLines(this.language).repeat, myTurn);
+      this.speak(fallbackLines(this.language).repeat, myTurn, true);
       this.markTurnEnd(myTurn);
       return;
     }
@@ -270,7 +272,7 @@ export class CallSession {
 
         if (message.stop_reason === 'refusal') {
           const line = fallbackLines(this.language).sorry;
-          this.speak(line, myTurn);
+          this.speak(line, myTurn, true);
           this.history.push({ role: 'assistant', content: line });
           spoken += ` ${line}`;
           break;
@@ -291,7 +293,7 @@ export class CallSession {
       // Keep the history valid (every user turn answered) and keep the caller engaged.
       const line = fallbackLines(this.language).repeat;
       this.history.push({ role: 'assistant', content: line });
-      this.speak(line, myTurn);
+      this.speak(line, myTurn, true);
       this.markTurnEnd(myTurn);
     } finally {
       if (myTurn === this.turn) { this.responding = false; this.turnAbort = null; }
@@ -393,15 +395,14 @@ export class CallSession {
 
   // ─── Speech out ───
 
-  /** Queue a sentence: TTS starts immediately, playback stays in order. */
-  private speak(text: string, myTurn: number) {
+  /** Queue a sentence: TTS starts immediately, playback stays in order. `fixed` lines repeat across calls and are cached. */
+  private speak(text: string, myTurn: number, fixed = false) {
     const clean = cleanForSpeech(text);
     if (!clean) return;
     const lang = this.language;
-    const audioPromise = synthesizeMulaw(clean, {
-      language: lang, speaker: this.ctx.agent.voices[lang] || this.ctx.agent.voices[this.ctx.agent.default_language] || 'priya',
-      pace: this.ctx.agent.pace,
-    }).catch((err) => { this.log('tts failed', err.message); return null; });
+    const opts = { language: lang, speaker: voiceFor(this.ctx.agent.voices, lang, this.ctx.agent.default_language), pace: this.ctx.agent.pace };
+    const audioPromise = (fixed ? synthesizeMulawCached(clean, opts) : synthesizeMulaw(clean, opts))
+      .catch((err) => { this.log('tts failed', err.message); return null; });
     this.speechChain = this.speechChain.then(async () => {
       const audio = await audioPromise;
       if (!audio || myTurn !== this.turn || this.ended || !this.streamId) return;

@@ -1,8 +1,30 @@
 import { describe, expect, it } from 'vitest';
 import {
   billedMinutes, canTransition, clampWindow, cleanForSpeech, dialSlots, fillTemplate, istMinutes,
-  mapProviderStatus, retryDecision, takeSentences, whatsappMediaFromUrl, withinWindow,
+  mapProviderStatus, retryDecision, splitSentences, takeSentences, ttsModelFor, voiceFor, whatsappMediaFromUrl, withinWindow,
 } from './voice.utils.js';
+
+describe('voices', () => {
+  it('picks the model from the voice name', () => {
+    expect(ttsModelFor('simran_enhi_customer', 'bulbul:v3')).toBe('bulbul:v4-flash');
+    expect(ttsModelFor('priya', 'bulbul:v3')).toBe('bulbul:v3');
+  });
+  it('uses the chosen voice, then a Flash default for the language', () => {
+    expect(voiceFor({ 'hi-IN': 'priya' }, 'hi-IN', 'hi-IN')).toBe('priya');
+    expect(voiceFor({ 'hi-IN': 'priya' }, 'te-IN', 'hi-IN')).toBe('kavitha_te_conversation');
+    expect(voiceFor({}, 'xx-XX', 'en-IN')).toBe('simran_enhi_customer');
+    expect(voiceFor({ 'en-IN': 'neha' }, 'xx-XX', 'en-IN')).toBe('neha');
+  });
+});
+
+describe('splitSentences', () => {
+  it('splits a finished greeting and keeps the last sentence', () => {
+    expect(splitSentences('नमस्ते राहुल जी, मैं सिमरन बोल रही हूँ। क्या आपके पास दो मिनट हैं?'))
+      .toEqual(['नमस्ते राहुल जी, मैं सिमरन बोल रही हूँ।', 'क्या आपके पास दो मिनट हैं?']);
+    expect(splitSentences('Hi there, this is Simran')).toEqual(['Hi there, this is Simran']);
+    expect(splitSentences('  ')).toEqual([]);
+  });
+});
 
 // 2026-11-27 10:30 IST = 05:00 UTC
 const IST_1030 = new Date('2026-11-27T05:00:00Z');
