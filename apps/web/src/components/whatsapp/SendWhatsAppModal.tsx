@@ -3,8 +3,10 @@ import { Sparkles } from 'lucide-react';
 import Modal from '../ui/Modal';
 import { SelectInput, TextArea } from '../ui/FormField';
 import AiComposeModal from './AiComposeModal';
+import MediaUrlInput from '../media/MediaUrlInput';
+import { kindFromUrl } from '../media/mediaKind';
 import { useToastStore } from '../../stores/toast.store';
-import { apiError, listWaAccounts, listWaTemplates, sendWaMessage, type WaAccount, type WaTemplate } from '../../api/whatsapp';
+import { apiError, listWaAccounts, listWaTemplates, sendWaMessage, type WaAccount, type WaMediaInput, type WaTemplate } from '../../api/whatsapp';
 
 /** Send one WhatsApp message to a single contact (from the contact profile). */
 export default function SendWhatsAppModal({ open, contactId, onClose, onSent }: {
@@ -18,10 +20,11 @@ export default function SendWhatsAppModal({ open, contactId, onClose, onSent }: 
   const [body, setBody] = useState('');
   const [aiOpen, setAiOpen] = useState(false);
   const [sending, setSending] = useState(false);
+  const [media, setMedia] = useState<WaMediaInput | null>(null);
 
   useEffect(() => {
     if (!open) return;
-    setBody(''); setTemplateId('');
+    setBody(''); setTemplateId(''); setMedia(null);
     listWaAccounts().then((a) => {
       const usable = a.filter((x) => x.status === 'connected');
       setAccounts(usable);
@@ -40,7 +43,10 @@ export default function SendWhatsAppModal({ open, contactId, onClose, onSent }: 
   const send = async () => {
     setSending(true);
     try {
-      await sendWaMessage({ account_id: accountId, contact_id: contactId, ...(templateId ? { template_id: templateId } : { body }) });
+      await sendWaMessage({
+        account_id: accountId, contact_id: contactId,
+        ...(templateId ? { template_id: templateId } : { ...(body.trim() ? { body } : {}), ...(media?.url ? { media } : {}) }),
+      });
       addToast('Message queued. It appears in the WhatsApp inbox.', 'success');
       onSent?.();
       onClose();
@@ -55,7 +61,7 @@ export default function SendWhatsAppModal({ open, contactId, onClose, onSent }: 
     <Modal isOpen={open} onClose={onClose} title="Send WhatsApp message" size="lg"
       footer={<div className="flex justify-end gap-2">
         <button onClick={onClose} className="px-4 py-2 text-sm text-gray-700 dark:text-gray-300">Cancel</button>
-        <button onClick={send} disabled={sending || !accountId || (!templateId && !body.trim())} className="px-4 py-2 text-sm bg-green-600 text-white rounded-lg disabled:opacity-50">
+        <button onClick={send} disabled={sending || !accountId || (!templateId && !body.trim() && !media?.url)} className="px-4 py-2 text-sm bg-green-600 text-white rounded-lg disabled:opacity-50">
           {sending ? 'Sending…' : 'Send'}
         </button>
       </div>}>
@@ -75,6 +81,16 @@ export default function SendWhatsAppModal({ open, contactId, onClose, onSent }: 
                 <button onClick={() => setAiOpen(true)} className="flex items-center gap-1 text-xs text-rose-600 hover:underline"><Sparkles className="h-3.5 w-3.5" /> Write with AI</button>
               </div>
               <TextArea label="Message" name="body" rows={5} value={body} onChange={setBody} placeholder="Hi {{first_name}}, …" />
+              <div className="mt-3">
+                <MediaUrlInput label="Attachment (optional)" value={media?.url || ''} kinds={['image', 'video', 'document']}
+                  fileName={media?.filename}
+                  onChange={(url, asset) => {
+                    if (!url) { setMedia(null); return; }
+                    const type = asset?.kind ?? kindFromUrl(url);
+                    setMedia({ type, url, ...(type === 'document' ? { filename: asset?.name ?? url.split('/').pop() } : {}) });
+                  }} />
+                {isMeta && <p className="text-xs text-gray-500 mt-1">Meta numbers can only send free messages and files within 24 hours of the customer's last message.</p>}
+              </div>
             </div>
           )}
         </div>

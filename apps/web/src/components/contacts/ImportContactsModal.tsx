@@ -3,7 +3,8 @@ import Modal from '../ui/Modal';
 import { SelectInput } from '../ui/FormField';
 import { ButtonSpinner } from '../ui/Spinner';
 import { useToastStore } from '../../stores/toast.store';
-import { Upload, CheckCircle2, AlertTriangle, Wand2 } from 'lucide-react';
+import { Upload, CheckCircle2, AlertTriangle, Wand2, ShieldCheck } from 'lucide-react';
+import { listChannels, type ListChannel } from '../lists/channels';
 import api from '../../api/client';
 import { parseCsv, guessMapping, type ImportField } from '../../utils/csv';
 
@@ -13,7 +14,9 @@ interface ImportContactsModalProps {
   onImported: () => void;
 }
 
-interface ListOption { id: string; name: string }
+interface ListOption { id: string; name: string; channels?: ListChannel[] }
+
+type ConsentType = 'whatsapp_marketing' | 'voice_marketing' | 'email_marketing';
 
 interface ImportResult {
   total: number;
@@ -24,6 +27,7 @@ interface ImportResult {
   fixed: number;
   issues: { row: number; reason: string }[];
   issues_truncated: boolean;
+  consent_granted?: Partial<Record<ConsentType, number>>;
 }
 
 const FIELDS: { value: ImportField; label: string }[] = [
@@ -56,6 +60,7 @@ export default function ImportContactsModal({ isOpen, onClose, onImported }: Imp
   const [lists, setLists] = useState<ListOption[]>([]);
   const [targetList, setTargetList] = useState('');
   const [defaultCountry, setDefaultCountry] = useState('IN');
+  const [grantConsent, setGrantConsent] = useState<ConsentType[]>([]);
   const [csvData, setCsvData] = useState<string[][]>([]);
   const [lineNumbers, setLineNumbers] = useState<number[]>([]);
   const [headers, setHeaders] = useState<string[]>([]);
@@ -72,6 +77,7 @@ export default function ImportContactsModal({ isOpen, onClose, onImported }: Imp
       api.get('/lists', { params: { per_page: 100 } }).then(({ data }) => setLists(data.data)).catch(() => {});
       reset();
       setTargetList('');
+      setGrantConsent([]);
     }
   }, [isOpen]);
 
@@ -116,7 +122,7 @@ export default function ImportContactsModal({ isOpen, onClose, onImported }: Imp
     }
     setLoading(true);
     setProgress(0);
-    const total: ImportResult = { total: 0, imported: 0, updated: 0, duplicates: 0, invalid: 0, fixed: 0, issues: [], issues_truncated: false };
+    const total: ImportResult = { total: 0, imported: 0, updated: 0, duplicates: 0, invalid: 0, fixed: 0, issues: [], issues_truncated: false, consent_granted: {} };
     try {
       const rows = csvData.map((row, idx) => {
         const obj: Record<string, string | number> = { _row: lineNumbers[idx] ?? idx + 2 };
@@ -128,7 +134,11 @@ export default function ImportContactsModal({ isOpen, onClose, onImported }: Imp
       for (let i = 0; i < rows.length; i += BATCH_SIZE) {
         const payload: Record<string, unknown> = { contacts: rows.slice(i, i + BATCH_SIZE), default_country: defaultCountry };
         if (targetList) payload.list_id = targetList;
+        if (grantConsent.length) payload.grant_consent = grantConsent;
         const { data } = await api.post<ImportResult>('/contacts/import', payload);
+        for (const [k, v] of Object.entries(data.consent_granted || {})) {
+          total.consent_granted![k as ConsentType] = (total.consent_granted![k as ConsentType] || 0) + (v || 0);
+        }
         total.total += data.total;
         total.imported += data.imported;
         total.updated += data.updated;
@@ -233,9 +243,9 @@ export default function ImportContactsModal({ isOpen, onClose, onImported }: Imp
               <div className="flex items-start gap-2 rounded-lg bg-blue-50 p-3 text-sm text-blue-800">
                 <Wand2 className="h-4 w-4 mt-0.5 shrink-0" />
                 <span>
-                  {hasEmail && hasPhone ? 'Contacts with an email can get email campaigns; contacts with a phone can get WhatsApp.'
+                  {hasEmail && hasPhone ? 'Contacts with an email can get email campaigns; contacts with a mobile number can get WhatsApp messages and AI calls once their consent is recorded (below).'
                     : hasEmail ? 'Email only: these contacts can get email campaigns.'
-                    : 'Phone only: these contacts can get WhatsApp campaigns. No email needed.'}
+                    : 'Phone only: these contacts can get WhatsApp messages and AI calls once their consent is recorded (below). No email needed.'}
                   {' '}Formatting is cleaned automatically and existing contacts are updated instead of duplicated.
                   {emptyRows > 0 && ` ${emptyRows} row${emptyRows === 1 ? ' has' : 's have'} no ${hasEmail && hasPhone ? 'email or phone' : hasEmail ? 'email' : 'phone'} and will be skipped.`}
                 </span>
@@ -258,10 +268,43 @@ export default function ImportContactsModal({ isOpen, onClose, onImported }: Imp
                   name="target_list"
                   value={targetList}
                   onChange={setTargetList}
-                  options={[{ value: '', label: 'No list' }, ...lists.map((l) => ({ value: l.id, label: l.name }))]}
+                  options={[{ value: '', label: 'No list' }, ...lists.map((l) => ({
+                    value: l.id,
+                    label: `${l.name} (${listChannels(l).map((c) => ({ email: 'Email', whatsapp: 'WhatsApp', voice: 'AI calls' }[c])).join(', ')})`,
+                  }))]}
                 />
               )}
             </div>
+
+            {hasPhone && (
+              <div className="rounded-lg border p-3 space-y-2">
+                <p className="flex items-center gap-2 text-sm font-medium text-gray-700">
+                  <ShieldCheck className="h-4 w-4 text-green-600" /> Consent
+                </p>
+                {([
+                  ['whatsapp_marketing', 'These contacts agreed to receive WhatsApp messages from us'],
+                  ['voice_marketing', 'These contacts agreed to receive marketing calls from us'],
+                ] as const).map(([type, label]) => (
+                  <label key={type} className="flex items-start gap-2 text-sm text-gray-700 cursor-pointer">
+                    <input type="checkbox" className="mt-0.5" checked={grantConsent.includes(type)}
+                      onChange={(e) => setGrantConsent(e.target.checked ? [...grantConsent, type] : grantConsent.filter((t) => t !== type))} />
+                    {label}
+                  </label>
+                ))}
+                {(() => {
+                  const ch = lists.find((l) => l.id === targetList);
+                  const needs = ch ? listChannels(ch).filter((c) => c !== 'email') : [];
+                  const missing = needs.filter((c) => !grantConsent.includes(c === 'whatsapp' ? 'whatsapp_marketing' : 'voice_marketing'));
+                  return missing.length > 0 ? (
+                    <p className="text-xs text-amber-700">
+                      This list is for {missing.map((c) => (c === 'whatsapp' ? 'WhatsApp' : 'AI calls')).join(' and ')}. Without recorded consent,
+                      these contacts are skipped by campaigns that require it.
+                    </p>
+                  ) : null;
+                })()}
+                <p className="text-xs text-gray-500">Only tick these if you really have their permission. People who replied STOP are never re-added.</p>
+              </div>
+            )}
           </>
         )}
       </div>
@@ -290,6 +333,13 @@ function ImportSummary({ result }: { result: ImportResult }) {
           </div>
         ))}
       </div>
+      {Object.entries(result.consent_granted || {}).some(([, v]) => v) && (
+        <p className="flex items-center gap-2 text-sm text-gray-600">
+          <ShieldCheck className="h-4 w-4 text-green-600" /> Consent recorded:{' '}
+          {Object.entries(result.consent_granted || {}).filter(([, v]) => v).map(([k, v]) =>
+            `${v} for ${k === 'whatsapp_marketing' ? 'WhatsApp' : k === 'voice_marketing' ? 'AI calls' : 'email'}`).join(', ')}
+        </p>
+      )}
       {result.fixed > 0 && (
         <p className="flex items-center gap-2 text-sm text-gray-600">
           <Wand2 className="h-4 w-4 text-primary-600" /> Auto-fixed formatting in {result.fixed} row{result.fixed === 1 ? '' : 's'}.

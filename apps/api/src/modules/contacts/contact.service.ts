@@ -4,6 +4,7 @@ import { db } from '../../config/database.js';
 import { AppError } from '../../shared/middleware/error-handler.js';
 import { normalizeEmail, validateEmail } from '../../shared/utils/email-validator.js';
 import { refreshListCounts } from '../lists/list.service.js';
+import { bulkGrantConsentForOrg, bulkRevokeConsent } from '../consent/consent.service.js';
 import { checkContactLimit } from '../usage/usage.service.js';
 import { toE164 } from '../../shared/utils/phone.js';
 import type { PaginationParams } from '../../shared/utils/pagination.js';
@@ -214,8 +215,18 @@ export interface ImportIssue { row: number; reason: string }
  * matches existing contacts by email first, then by phone. Existing contacts only get
  * blank fields filled in; nothing they already have is overwritten.
  */
-export async function bulkImport(orgId: string, rows: ImportRow[], listId?: string, defaultCountry = 'IN') {
+export async function bulkImport(
+  orgId: string,
+  rows: ImportRow[],
+  listId?: string,
+  defaultCountry = 'IN',
+  grantConsent: string[] = [],
+) {
   await checkContactLimit(orgId);
+  if (listId) {
+    const list = await db('mailing_lists').where({ id: listId, org_id: orgId }).first();
+    if (!list) throw new AppError(404, 'List not found');
+  }
 
   const issues: ImportIssue[] = [];
   let invalid = 0, duplicates = 0, fixed = 0;
@@ -332,8 +343,20 @@ export async function bulkImport(orgId: string, rows: ImportRow[], listId?: stri
     await refreshListCounts(listId);
   }
 
+  // The importer confirmed these contacts agreed to be messaged / called. Contacts who
+  // previously said STOP are skipped by bulkGrantConsentForOrg.
+  const consentGranted: Record<string, number> = {};
+  const uniqueIds = [...new Set(contactIdsForList)];
+  if (uniqueIds.length) {
+    for (const consentType of new Set(grantConsent)) {
+      const { result } = await bulkGrantConsentForOrg(orgId, { consent_type: consentType, contact_ids: uniqueIds, source: 'import' });
+      consentGranted[consentType] = result.granted;
+    }
+  }
+
   issues.sort((a, b) => a.row - b.row);
   return {
+    consent_granted: consentGranted,
     total: rows.length,
     imported,
     updated,
@@ -349,7 +372,14 @@ const MERGE_FIELDS = ['email', 'phone', 'phone_e164', 'first_name', 'last_name',
 // ---- Bulk Actions ----
 
 export async function bulkAction(orgId: string, input: BulkActionInput) {
-  const { action, contact_ids, tag_id, list_id } = input;
+  const { action, contact_ids, tag_id, list_id, consent_type } = input;
+  if ((action === 'grant_consent' || action === 'revoke_consent') && !consent_type) {
+    throw new AppError(400, 'consent_type is required');
+  }
+  if ((action === 'add_to_list' || action === 'remove_from_list') && list_id) {
+    const list = await db('mailing_lists').where({ id: list_id, org_id: orgId }).first();
+    if (!list) throw new AppError(404, 'List not found');
+  }
 
   // Verify all contacts belong to this org
   const contacts = await db('contacts')
@@ -461,6 +491,17 @@ export async function bulkAction(orgId: string, input: BulkActionInput) {
 
   if ((action === 'add_to_list' || action === 'remove_from_list') && list_id) {
     await refreshListCounts(list_id);
+  }
+
+  if (action === 'grant_consent' && consent_type) {
+    const { result } = await bulkGrantConsentForOrg(orgId, { consent_type, contact_ids: validIds, source: 'manual' });
+    affected = result.granted;
+  } else if (action === 'revoke_consent' && consent_type) {
+    affected = (await bulkRevokeConsent(orgId, validIds, consent_type)).revoked;
+  } else if (action === 'add_to_list' && input.grant_consent?.length) {
+    for (const t of new Set(input.grant_consent)) {
+      await bulkGrantConsentForOrg(orgId, { consent_type: t, contact_ids: validIds, source: 'manual' });
+    }
   }
 
   return { affected };

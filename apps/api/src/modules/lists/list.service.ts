@@ -5,17 +5,51 @@ import { env } from '../../config/env.js';
 import { AppError } from '../../shared/middleware/error-handler.js';
 import { createProviderFromConfig, getSendingConfig } from '../sending/sending-config.service.js';
 import type { PaginationParams } from '../../shared/utils/pagination.js';
-import type { CreateListInput, UpdateListInput } from './list.schema.js';
+import { LIST_CHANNELS, type CreateListInput, type ListChannel, type UpdateListInput } from './list.schema.js';
 
-export async function listMailingLists(orgId: string, pagination: PaginationParams) {
-  const [{ count }] = await db('mailing_lists').where('org_id', orgId).count('* as count');
-  const data = await db('mailing_lists')
-    .where('org_id', orgId)
-    .orderBy('created_at', 'desc')
+export function isListChannel(v: unknown): v is ListChannel {
+  return typeof v === 'string' && (LIST_CHANNELS as readonly string[]).includes(v);
+}
+
+export async function listMailingLists(orgId: string, pagination: PaginationParams, channel?: ListChannel) {
+  const base = () => {
+    const q = db('mailing_lists').where('mailing_lists.org_id', orgId);
+    if (channel) q.whereRaw('mailing_lists.channels @> ?::jsonb', [JSON.stringify([channel])]);
+    return q;
+  };
+  const [{ count }] = await base().count('* as count');
+  const data = await base()
+    .select(
+      'mailing_lists.*',
+      // Members a WhatsApp / voice send can actually reach (valid mobile, not opted out)
+      db.raw(`(SELECT COUNT(*) FROM subscriptions s JOIN contacts c ON c.id = s.contact_id
+               WHERE s.list_id = mailing_lists.id AND s.opt_out = false AND c.phone_e164 IS NOT NULL)::int AS contact_count_phone`),
+    )
+    .orderBy('mailing_lists.created_at', 'desc')
     .limit(pagination.per_page)
     .offset(pagination.offset);
 
   return { data, total: Number(count) };
+}
+
+/**
+ * Throws when any of the lists isn't tagged for the channel. Used by the
+ * email / WhatsApp / voice campaign launch paths.
+ */
+export async function assertListsAllowChannel(orgId: string, listIds: string[], channel: ListChannel) {
+  if (!listIds.length) return;
+  const wrong = await db('mailing_lists')
+    .where('org_id', orgId)
+    .whereIn('id', listIds)
+    .whereRaw('NOT (channels @> ?::jsonb)', [JSON.stringify([channel])])
+    .select('name');
+  if (wrong.length) {
+    const label = channel === 'email' ? 'email' : channel === 'whatsapp' ? 'WhatsApp' : 'AI calls';
+    throw new AppError(
+      400,
+      `These lists aren't enabled for ${label}: ${wrong.map((l: { name: string }) => l.name).join(', ')}. Edit the list and tick ${label} under Channels.`,
+    );
+  }
 }
 
 export async function getMailingList(orgId: string, listId: string) {
@@ -33,6 +67,7 @@ export async function createMailingList(orgId: string, input: CreateListInput) {
     description: input.description || null,
     is_public: input.is_public,
     is_double_optin: input.is_double_optin,
+    channels: JSON.stringify(input.channels ?? ['email']),
   });
   return getMailingList(orgId, id);
 }
@@ -41,8 +76,10 @@ export async function updateMailingList(orgId: string, listId: string, input: Up
   const existing = await db('mailing_lists').where({ id: listId, org_id: orgId }).first();
   if (!existing) throw new AppError(404, 'Mailing list not found');
 
+  const { channels, ...rest } = input;
   await db('mailing_lists').where({ id: listId }).update({
-    ...input,
+    ...rest,
+    ...(channels ? { channels: JSON.stringify(channels) } : {}),
     updated_at: new Date(),
   });
   return getMailingList(orgId, listId);

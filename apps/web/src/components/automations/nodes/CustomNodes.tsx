@@ -1,5 +1,5 @@
 import { Handle, Position, type NodeProps } from 'reactflow';
-import { Mail, Clock, GitBranch, Cog, Play } from 'lucide-react';
+import { Mail, Clock, GitBranch, Cog, Play, MessageCircle } from 'lucide-react';
 
 function NodeShell({ children, color, selected }: { children: React.ReactNode; color: string; selected?: boolean }) {
   return (
@@ -116,6 +116,30 @@ export function ActionNode({ data, selected }: NodeProps) {
   );
 }
 
+export function WhatsAppNode({ data, selected }: NodeProps) {
+  const c = (data?.actionConfig && typeof data.actionConfig === 'object' ? data.actionConfig : {}) as Record<string, unknown>;
+  const summary = c.template_id ? 'Template message'
+    : typeof c.body === 'string' && c.body.trim() ? c.body.trim().split('\n')[0]
+    : undefined;
+  const configured = !!c.account_id && (!!c.template_id || !!(typeof c.body === 'string' && c.body.trim()) || !!(c.media as { url?: string } | undefined)?.url);
+  return (
+    <NodeShell color="#16a34a" selected={selected}>
+      <Handle type="target" position={Position.Top} className="!bg-green-600 !w-3 !h-3" />
+      <div className="flex items-center gap-2">
+        <div className="p-1.5 bg-green-100 rounded">
+          <MessageCircle className="h-4 w-4 text-green-700" />
+        </div>
+        <div>
+          <p className="text-xs font-medium text-green-700">Send WhatsApp</p>
+          <p className="text-[10px] text-gray-500 truncate max-w-[120px]">{data?.label || 'WhatsApp message'}</p>
+          <ConfigHint text={configured ? summary : 'Double-click to set up'} />
+        </div>
+      </div>
+      <Handle type="source" position={Position.Bottom} className="!bg-green-600 !w-3 !h-3" />
+    </NodeShell>
+  );
+}
+
 const ACTION_TYPE_LABELS: Record<string, string> = {
   add_tag: 'Add Tag',
   remove_tag: 'Remove Tag',
@@ -153,4 +177,5 @@ export const nodeTypes = {
   wait: WaitNode,
   condition: ConditionNode,
   action: ActionNode,
+  whatsapp: WhatsAppNode,
 };

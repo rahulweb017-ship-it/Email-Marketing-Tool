@@ -4,6 +4,9 @@ import { Check, Sparkles, AlertTriangle, ShieldCheck, Send, Clock } from 'lucide
 import Modal from '../ui/Modal';
 import { SelectInput, TextArea, TextInput, CheckboxInput } from '../ui/FormField';
 import AiComposeModal from './AiComposeModal';
+import MediaUrlInput from '../media/MediaUrlInput';
+import GrantConsentModal from '../consent/GrantConsentModal';
+import ListFormModal from '../lists/ListFormModal';
 import { useToastStore } from '../../stores/toast.store';
 import api from '../../api/client';
 import {
@@ -22,7 +25,7 @@ const FIELD_OPTIONS = [
   { value: '=', label: 'Fixed text…' },
 ];
 
-interface MailingList { id: string; name: string; contact_count_active?: number }
+interface MailingList { id: string; name: string; contact_count_active?: number; contact_count_phone?: number }
 
 export default function WhatsAppCampaignWizard({ open, campaign, onClose, onSaved }: {
   open: boolean; campaign?: WaCampaign | null; onClose: () => void; onSaved: () => void;
@@ -40,6 +43,8 @@ export default function WhatsAppCampaignWizard({ open, campaign, onClose, onSave
   const [when, setWhen] = useState<'now' | 'later'>('now');
   const [scheduleAt, setScheduleAt] = useState('');
   const [busy, setBusy] = useState(false);
+  const [consentOpen, setConsentOpen] = useState(false);
+  const [newListOpen, setNewListOpen] = useState(false);
   const [form, setForm] = useState<CampaignBody>({ name: '', account_id: '', template_id: null, message_body: '', media: null, variable_mapping: {}, list_ids: [], require_consent: true });
 
   useEffect(() => {
@@ -50,7 +55,7 @@ export default function WhatsAppCampaignWizard({ open, campaign, onClose, onSave
       name: campaign.name, account_id: campaign.account_id, template_id: campaign.template_id, message_body: campaign.message_body || '',
       media: campaign.media, variable_mapping: campaign.variable_mapping || {}, list_ids: campaign.list_ids || [], require_consent: campaign.require_consent,
     } : { name: '', account_id: '', template_id: null, message_body: '', media: null, variable_mapping: {}, list_ids: [], require_consent: true });
-    Promise.all([listWaAccounts(), api.get('/lists', { params: { per_page: 100 } })])
+    Promise.all([listWaAccounts(), api.get('/lists', { params: { per_page: 100, channel: 'whatsapp' } })])
       .then(([a, l]) => {
         setAccounts(a);
         setLists(l.data.data);
@@ -142,6 +147,13 @@ export default function WhatsAppCampaignWizard({ open, campaign, onClose, onSave
 
   const saveDraft = async () => { setBusy(true); if (await save()) { addToast('Draft saved', 'success'); onSaved(); } setBusy(false); };
 
+  const loadLists = () => api.get('/lists', { params: { per_page: 100, channel: 'whatsapp' } })
+    .then((l) => setLists(l.data.data)).catch(() => {});
+  const refreshAudience = async () => {
+    if (!savedId) return;
+    try { setAudience(await getWaAudience(savedId)); } catch { /* keep the old numbers */ }
+  };
+
   const setVar = (n: string, value: string) => setForm((f) => ({ ...f, variable_mapping: { ...(f.variable_mapping || {}), [n]: value } }));
 
   const minSchedule = new Date(Date.now() + 5 * 60_000 - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
@@ -216,14 +228,28 @@ export default function WhatsAppCampaignWizard({ open, campaign, onClose, onSave
                     onChange={(e) => setForm({ ...form, list_ids: e.target.checked ? [...form.list_ids, l.id] : form.list_ids.filter((x) => x !== l.id) })} />
                   {l.name}
                 </span>
-                <span className="text-xs text-gray-500">{l.contact_count_active ?? 0} contacts</span>
+                <span className="text-xs text-gray-500">
+                  {l.contact_count_phone ?? l.contact_count_active ?? 0} with a mobile number
+                </span>
               </label>
             ))}
-            {!lists.length && <p className="text-sm text-gray-500">No lists yet. Create one on the Lists page.</p>}
+            {!lists.length && (
+              <p className="text-sm text-gray-500">
+                No WhatsApp lists yet. Create one below, or tick WhatsApp on an existing list on the Lists page.
+              </p>
+            )}
           </div>
+          <button type="button" onClick={() => setNewListOpen(true)} className="text-sm text-green-700 hover:underline">+ New WhatsApp list</button>
           <CheckboxInput label="Only send to contacts with WhatsApp consent (recommended)" checked={!!form.require_consent}
             onChange={(v) => setForm({ ...form, require_consent: v })}
             description="Messaging people who never agreed is the fastest way to get a number reported and blocked. Contacts also need a valid mobile number." />
+          {!form.require_consent && (
+            <div className="flex gap-2 p-3 rounded-lg bg-red-50 dark:bg-red-900/20 text-xs text-red-800 dark:text-red-300">
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+              Consent check is off: everyone on these lists with a mobile number will be messaged. Only do this if you have their permission
+              from somewhere else. Unwanted messages get WhatsApp numbers banned.
+            </div>
+          )}
         </div>
       )}
 
@@ -278,7 +304,13 @@ export default function WhatsAppCampaignWizard({ open, campaign, onClose, onSave
                 placeholder="None" options={[{ value: 'image', label: 'Image' }, { value: 'document', label: 'PDF / document' }, { value: 'video', label: 'Video' }]} />
               {form.media && (
                 <div className="col-span-2">
-                  <TextInput label="Public file URL" name="media_url" value={form.media.url} onChange={(v) => setForm({ ...form, media: { ...form.media!, url: v } })} placeholder="https://…/offer.jpg" />
+                  <MediaUrlInput label="File" value={form.media.url} kinds={[form.media.type as 'image' | 'document' | 'video']}
+                    fileName={form.media.type === 'document' ? form.media.filename : undefined}
+                    onChange={(url, asset) => setForm({
+                      ...form,
+                      media: { ...form.media!, url, filename: asset?.kind === 'document' ? asset.name : (url ? form.media!.filename : undefined) },
+                    })}
+                    placeholder="Upload or choose a file" compact />
                 </div>
               )}
             </div>
@@ -313,7 +345,15 @@ export default function WhatsAppCampaignWizard({ open, campaign, onClose, onSave
               </div>
               <div className="p-3 rounded-lg bg-gray-50 dark:bg-gray-700/40">
                 <div className="text-2xl font-bold text-gray-700 dark:text-gray-300">{audience.skipped.toLocaleString('en-IN')}</div>
-                <div className="text-xs text-gray-600 dark:text-gray-400">skipped (no mobile, opted out{form.require_consent ? ', or no consent' : ''})</div>
+                <div className="text-xs text-gray-600 dark:text-gray-400">skipped</div>
+                {audience.skipped_reasons && audience.skipped > 0 && (
+                  <ul className="mt-1 text-[11px] text-gray-500 dark:text-gray-400 space-y-0.5">
+                    {audience.skipped_reasons.no_consent > 0 && <li>{audience.skipped_reasons.no_consent.toLocaleString('en-IN')} no WhatsApp consent</li>}
+                    {audience.skipped_reasons.no_phone > 0 && <li>{audience.skipped_reasons.no_phone.toLocaleString('en-IN')} no valid mobile</li>}
+                    {audience.skipped_reasons.opted_out > 0 && <li>{audience.skipped_reasons.opted_out.toLocaleString('en-IN')} opted out / blocked</li>}
+                    {audience.skipped_reasons.duplicate_phone > 0 && <li>{audience.skipped_reasons.duplicate_phone.toLocaleString('en-IN')} share a number</li>}
+                  </ul>
+                )}
               </div>
               <div className="p-3 rounded-lg bg-blue-50 dark:bg-blue-900/20">
                 <div className="text-2xl font-bold text-blue-700 dark:text-blue-400">{audience.estimated_days === 1 ? 'Today' : `${audience.estimated_days} days`}</div>
@@ -323,7 +363,20 @@ export default function WhatsAppCampaignWizard({ open, campaign, onClose, onSave
           ) : <p className="text-sm text-gray-500">Calculating audience…</p>}
           {audience && audience.eligible === 0 && (
             <div className="flex gap-2 p-3 rounded-lg bg-amber-50 dark:bg-amber-900/20 text-sm text-amber-800 dark:text-amber-300">
-              <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" /> Nobody on these lists can receive this yet. Add mobile numbers{form.require_consent ? ' and record WhatsApp consent on contacts' : ''}.
+              <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" /> Nobody on these lists can receive this yet.
+              {(audience.skipped_reasons?.no_consent ?? 0) > 0 ? ' Most members have no WhatsApp consent recorded.' : ' Add mobile numbers to these contacts.'}
+            </div>
+          )}
+          {form.require_consent && (audience?.skipped_reasons?.no_consent ?? 0) > 0 && (
+            <div className="flex items-center justify-between gap-3 p-3 rounded-lg border border-green-200 bg-green-50 dark:bg-green-900/20 text-sm">
+              <span className="text-green-900 dark:text-green-200">
+                {audience!.skipped_reasons!.no_consent.toLocaleString('en-IN')} member{audience!.skipped_reasons!.no_consent === 1 ? ' has' : 's have'} no WhatsApp consent recorded.
+                If they agreed to hear from you, record it now.
+              </span>
+              <button onClick={() => setConsentOpen(true)}
+                className="flex items-center gap-1.5 px-3 py-1.5 text-sm bg-green-600 text-white rounded-lg whitespace-nowrap">
+                <ShieldCheck className="h-4 w-4" /> Record consent
+              </button>
             </div>
           )}
 
@@ -352,6 +405,10 @@ export default function WhatsAppCampaignWizard({ open, campaign, onClose, onSave
       )}
 
       <AiComposeModal open={aiOpen} onClose={() => setAiOpen(false)} onUse={(m) => { setForm((f) => ({ ...f, message_body: m })); setAiOpen(false); }} />
+      <GrantConsentModal isOpen={consentOpen} onClose={() => setConsentOpen(false)} onDone={refreshAudience}
+        listIds={form.list_ids} types={['whatsapp_marketing']} defaultTypes={['whatsapp_marketing']}
+        targetLabel={form.list_ids.length === 1 ? `the list "${lists.find((l) => l.id === form.list_ids[0])?.name ?? ''}"` : `the ${form.list_ids.length} selected lists`} />
+      <ListFormModal isOpen={newListOpen} onClose={() => setNewListOpen(false)} onSaved={loadLists} defaultChannels={['whatsapp']} />
     </Modal>
   );
 }

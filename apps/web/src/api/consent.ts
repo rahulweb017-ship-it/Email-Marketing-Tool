@@ -17,3 +17,9 @@ export const getConsentOverview = () =>
 
 export const getRecentConsentChanges = () =>
   api.get('/consent/recent-changes');
+
+export type MarketingConsentType = 'email_marketing' | 'whatsapp_marketing' | 'voice_marketing';
+
+/** Record consent for every member of a list, or for specific contacts. Opted-out people are skipped server-side. */
+export const bulkGrantConsent = (data: { consent_type: MarketingConsentType; list_id?: string; contact_ids?: string[]; source?: string }) =>
+  api.post<{ matched: number; result: { granted: number; total: number } }>('/consent/bulk', data);

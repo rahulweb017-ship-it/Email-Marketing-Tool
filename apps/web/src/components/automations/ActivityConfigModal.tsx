@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react';
 import { X, Plus, Trash2 } from 'lucide-react';
 import api from '../../api/client';
 import { listVoiceAgents, listVoiceNumbers, type VoiceAgent, type VoiceNumber } from '../../api/voice';
+import { apiError, listWaAccounts, listWaTemplates, type WaAccount, type WaTemplate } from '../../api/whatsapp';
+import MediaUrlInput from '../media/MediaUrlInput';
 
 interface Activity {
   id: string;
@@ -74,7 +76,7 @@ export default function ActivityConfigModal({ activity, onClose, onSaved }: Prop
         onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between px-6 py-4 border-b dark:border-gray-700">
           <h2 className="text-lg font-semibold dark:text-gray-100">
-            Configure {activity.activity_type === 'condition' ? 'Condition' : activity.activity_type === 'action' ? 'Action' : activity.activity_type === 'email' ? 'Email' : 'Wait'}
+            Configure {activity.activity_type === 'condition' ? 'Condition' : activity.activity_type === 'action' ? 'Action' : activity.activity_type === 'email' ? 'Email' : activity.activity_type === 'whatsapp' ? 'WhatsApp message' : 'Wait'}
           </h2>
           <button onClick={onClose} className="p-1 hover:bg-gray-100 dark:hover:bg-gray-700 rounded">
             <X className="h-5 w-5 text-gray-500" />
@@ -85,6 +87,7 @@ export default function ActivityConfigModal({ activity, onClose, onSaved }: Prop
           {activity.activity_type === 'action' && <ActionConfig activity={activity} onClose={onClose} onSaved={onSaved} />}
           {activity.activity_type === 'email' && <EmailConfig activity={activity} onClose={onClose} onSaved={onSaved} />}
           {activity.activity_type === 'wait' && <WaitConfig activity={activity} onClose={onClose} onSaved={onSaved} />}
+          {activity.activity_type === 'whatsapp' && <WhatsAppConfig activity={activity} onClose={onClose} onSaved={onSaved} />}
         </div>
       </div>
     </div>
@@ -365,6 +368,198 @@ function EmailConfig({ activity, onClose, onSaved }: Props) {
         <button onClick={onClose} className="px-4 py-2 text-sm text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg">Cancel</button>
         <button onClick={save} disabled={saving}
           className="px-4 py-2 text-sm bg-primary-600 text-white rounded-lg hover:bg-primary-700 disabled:opacity-50">
+          {saving ? 'Saving...' : 'Save'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const WA_FIELD_OPTIONS = [
+  { value: 'first_name', label: 'First name' },
+  { value: 'last_name', label: 'Last name' },
+  { value: 'full_name', label: 'Full name' },
+  { value: 'company_name', label: 'Company' },
+  { value: 'email', label: 'Email' },
+  { value: '=', label: 'Fixed text…' },
+];
+
+type WaMedia = { type: 'image' | 'document' | 'video'; url: string; filename?: string };
+
+function WhatsAppConfig({ activity, onClose, onSaved }: Props) {
+  const initial = (activity.action_config || {}) as {
+    account_id?: string; template_id?: string | null; body?: string | null; media?: WaMedia | null;
+    variable_mapping?: Record<string, string>; require_consent?: boolean;
+  };
+  const [name, setName] = useState(activity.name || 'Send WhatsApp');
+  const [accountId, setAccountId] = useState(initial.account_id || '');
+  const [templateId, setTemplateId] = useState(initial.template_id || '');
+  const [body, setBody] = useState(initial.body || '');
+  const [media, setMedia] = useState<WaMedia | null>(initial.media || null);
+  const [mapping, setMapping] = useState<Record<string, string>>(initial.variable_mapping || {});
+  const [requireConsent, setRequireConsent] = useState(initial.require_consent !== false);
+  const [accounts, setAccounts] = useState<WaAccount[] | null>(null);
+  const [templates, setTemplates] = useState<WaTemplate[]>([]);
+  const [loadError, setLoadError] = useState('');
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    listWaAccounts().then((a) => {
+      setAccounts(a);
+      if (!initial.account_id && a.length) setAccountId((a.find((x) => x.status === 'connected') || a[0]).id);
+    }).catch((err) => setLoadError(apiError(err, 'WhatsApp is not available on your plan')));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (accountId) listWaTemplates(accountId).then(setTemplates).catch(() => setTemplates([]));
+  }, [accountId]);
+
+  const account = accounts?.find((a) => a.id === accountId);
+  const isMeta = account?.provider === 'meta_cloud';
+  const usable = templates.filter((t) => t.status === 'APPROVED' && (isMeta ? t.source === 'meta' : t.source === 'local'));
+  const template = templates.find((t) => t.id === templateId);
+  const metaVars = template?.source === 'meta'
+    ? [...new Set([...template.body.matchAll(/\{\{(\d+)\}\}/g)].map((m) => m[1]))].sort((a, b) => Number(a) - Number(b))
+    : [];
+
+  const save = async () => {
+    setSaving(true); setError('');
+    try {
+      await api.patch(`/automations/activities/${activity.id}`, {
+        name: name.trim() || 'Send WhatsApp',
+        action_config: {
+          account_id: accountId,
+          template_id: templateId || null,
+          body: templateId ? null : body,
+          media: media?.url ? media : null,
+          variable_mapping: templateId ? mapping : {},
+          require_consent: requireConsent,
+        },
+      });
+      onSaved();
+      onClose();
+    } catch (err) {
+      setError(apiError(err, 'Could not save this step'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const inputCls = 'w-full text-sm border rounded-lg px-3 py-2 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-200';
+
+  if (loadError) {
+    return (
+      <div className="space-y-4">
+        <p className="text-sm text-amber-700 bg-amber-50 rounded-lg p-3">{loadError}. Upgrade your plan to use WhatsApp steps.</p>
+        <div className="flex justify-end"><button onClick={onClose} className="px-4 py-2 text-sm text-gray-600 hover:bg-gray-100 rounded-lg">Close</button></div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Step name</label>
+        <input value={name} onChange={(e) => setName(e.target.value)} className={inputCls} />
+      </div>
+
+      <div>
+        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Send from</label>
+        {accounts && accounts.length === 0 ? (
+          <p className="text-sm text-gray-500">Connect a WhatsApp number first (WhatsApp → Numbers).</p>
+        ) : (
+          <select value={accountId} onChange={(e) => { setAccountId(e.target.value); setTemplateId(''); setMapping({}); }} className={inputCls}>
+            <option value="">Select a number...</option>
+            {(accounts || []).map((a) => (
+              <option key={a.id} value={a.id}>{a.name} ({a.provider === 'meta_cloud' ? 'Meta' : 'QR'}){a.status !== 'connected' ? ` · ${a.status}` : ''}</option>
+            ))}
+          </select>
+        )}
+      </div>
+
+      {(isMeta || usable.length > 0) && (
+        <div>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+            {isMeta ? 'Approved template (required for Meta numbers)' : 'Saved message (optional)'}
+          </label>
+          <select value={templateId} onChange={(e) => { setTemplateId(e.target.value); setMapping({}); }} className={inputCls}>
+            <option value="">{isMeta ? 'Pick a template...' : 'Write a message instead'}</option>
+            {usable.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.language})</option>)}
+          </select>
+          {isMeta && usable.length === 0 && <p className="text-xs text-amber-600 mt-1">No approved templates for this number yet.</p>}
+        </div>
+      )}
+
+      {metaVars.length > 0 && (
+        <div className="space-y-2">
+          <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Template variables</span>
+          {metaVars.map((n) => {
+            const v = mapping[n] || '';
+            const isFixed = v.startsWith('=');
+            return (
+              <div key={n} className="flex items-center gap-2">
+                <span className="text-xs font-mono w-10 text-gray-500">{`{{${n}}}`}</span>
+                <select value={isFixed ? '=' : v} onChange={(e) => setMapping({ ...mapping, [n]: e.target.value })} className={inputCls}>
+                  <option value="">Choose a field</option>
+                  {WA_FIELD_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+                {isFixed && <input value={v.slice(1)} onChange={(e) => setMapping({ ...mapping, [n]: '=' + e.target.value })} placeholder="Text" className={inputCls} />}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {!isMeta && !templateId && (
+        <div>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Message</label>
+          <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={5} className={inputCls}
+            placeholder="Hi {{first_name|there}}, thanks for signing up! ..." />
+          <p className="text-xs text-gray-500 mt-1">Personalise with {'{{first_name|there}}'}, {'{{company_name}}'} or {'{{custom.your_field}}'}.</p>
+        </div>
+      )}
+
+      <div className="grid grid-cols-3 gap-2 items-start">
+        <div>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Attachment</label>
+          <select value={media?.type || ''} className={inputCls}
+            onChange={(e) => setMedia(e.target.value ? { type: e.target.value as WaMedia['type'], url: media?.url || '' } : null)}>
+            <option value="">None</option>
+            <option value="image">Image</option>
+            <option value="document">PDF / document</option>
+            <option value="video">Video</option>
+          </select>
+        </div>
+        {media && (
+          <div className="col-span-2">
+            <MediaUrlInput label={isMeta ? 'Header file' : 'File'} value={media.url} kinds={[media.type]} compact
+              fileName={media.type === 'document' ? media.filename : undefined}
+              onChange={(url, asset) => setMedia({ ...media, url, filename: asset?.kind === 'document' ? asset.name : (url ? media.filename : undefined) })} />
+          </div>
+        )}
+      </div>
+
+      <label className="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-300 cursor-pointer">
+        <input type="checkbox" className="mt-0.5" checked={requireConsent} onChange={(e) => setRequireConsent(e.target.checked)} />
+        <span>
+          Only message contacts with WhatsApp consent (recommended)
+          <span className="block text-xs text-gray-500">Contacts without consent, without a mobile number, or who replied STOP are skipped and continue to the next step.</span>
+        </span>
+      </label>
+      {!requireConsent && (
+        <p className="text-xs text-red-700 bg-red-50 rounded-lg p-2">Messaging people who never agreed gets WhatsApp numbers reported and banned.</p>
+      )}
+      {account && account.provider !== 'meta_cloud' && (
+        <p className="text-xs text-gray-500">QR numbers send at a safe pace (8–20 s apart, within the number's daily limit), so messages may arrive a little after the step runs.</p>
+      )}
+
+      {error && <p className="text-sm text-red-600">{error}</p>}
+
+      <div className="flex justify-end gap-2 pt-4 border-t dark:border-gray-700">
+        <button onClick={onClose} className="px-4 py-2 text-sm text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg">Cancel</button>
+        <button onClick={save} disabled={saving || !accountId || (isMeta ? !templateId : !templateId && !body.trim() && !media?.url)}
+          className="px-4 py-2 text-sm bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50">
           {saving ? 'Saving...' : 'Save'}
         </button>
       </div>

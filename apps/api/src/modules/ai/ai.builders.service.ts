@@ -88,7 +88,7 @@ const DraftStepSchema = z.object({
   key: z.string().describe('Short unique id like "s1"'),
   parent: z.string().describe('"start" for the first step, otherwise the key of the step it follows'),
   branch: z.enum(['yes', 'no', '']).describe('"yes"/"no" when the parent is a condition, otherwise ""'),
-  type: z.enum(['email', 'wait', 'condition', 'action']),
+  type: z.enum(['email', 'wait', 'condition', 'action', 'whatsapp']),
   name: z.string(),
   trigger: z.enum(['after_previous', 'opened', 'not_opened', 'clicked', 'not_clicked'])
     .describe('opened/not_opened/clicked/not_clicked only directly under an email step'),
@@ -103,26 +103,28 @@ const DraftStepSchema = z.object({
   email_heading: z.string(),
   email_paragraphs: z.array(z.string()).describe('2-4 short paragraphs for email steps, otherwise empty'),
   email_button_label: z.string(),
+  whatsapp_text: z.string().describe('For whatsapp steps: the message, under 600 characters, may use {{first_name|there}}. Otherwise ""'),
 });
 
 const AutomationDraftSchema = z.object({
   name: z.string(),
   summary: z.string().describe('Two sentences explaining what the workflow does'),
   steps: z.array(DraftStepSchema),
-  notes: z.array(z.string()).describe('Things the user must set up or that could not be built (e.g. SMS, WhatsApp, purchases). Empty if none.'),
+  notes: z.array(z.string()).describe('Things the user must set up or that could not be built (e.g. SMS, purchases). Empty if none.'),
 });
 
 export async function buildAutomation(orgId: string, userId: string, input: { description: string; cta_url?: string }) {
   const draft = await generate({
     charge: { orgId, userId, feature: 'automation_build' },
-    system: await system(orgId, `You design email marketing automations as a tree of steps, and write each email.
-Step types: email (send one email), wait (pause), condition (yes/no branch), action (add or remove a tag).
+    system: await system(orgId, `You design marketing automations as a tree of steps, and write each email and WhatsApp message.
+Step types: email (send one email), whatsapp (send one WhatsApp message), wait (pause), condition (yes/no branch), action (add or remove a tag).
 Rules:
 - The workflow starts when a contact joins the automation's audience. The first step has parent "start".
 - A condition checks the contact right when it runs, so put a wait (e.g. 2-3 days) before a condition on last_email_opened / last_email_clicked.
 - Alternatively branch straight off an email with trigger opened / not_opened (with delay = how long to wait), which is cancelled automatically if the contact does the opposite.
 - Every condition has a "yes" and a "no" child.
-- Keep it to at most 12 steps. Only email, wait, condition and tag actions exist: anything else (SMS, WhatsApp, purchases, webhooks) goes in notes.
+- Keep it to at most 12 steps. Only email, whatsapp, wait, condition and tag actions exist: anything else (SMS, purchases, webhooks) goes in notes.
+- Use whatsapp steps only when the request asks for WhatsApp. Keep them short and conversational.
 - Emails: write in the brand voice, use only facts you are given, put [placeholders] for unknown details, and use merge tags like {{first_name|there}}.`),
     prompt: `Automation to build:\n<request>\n${input.description}\n</request>`,
     schema: AutomationDraftSchema,
@@ -188,6 +190,12 @@ Rules:
         } else {
           notes.push(`${a.name}: choose what this action should do`);
         }
+      }
+
+      if (a.activity_type === 'whatsapp') {
+        // The number (and a Meta template, for Meta numbers) is picked by the user in the editor
+        actionConfig = { body: (step.whatsapp_text || '').slice(0, 1000), require_consent: true };
+        notes.push(`${a.name}: choose the WhatsApp number to send from`);
       }
 
       await trx('automation_activities').insert({

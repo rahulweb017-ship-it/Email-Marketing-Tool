@@ -9,6 +9,7 @@ import {
 } from '../../api/voice';
 import { listWaAccounts, listWaTemplates, type WaAccount, type WaTemplate } from '../../api/whatsapp';
 import { inputCls, labelCls, primaryBtn, secondaryBtn } from './VoiceTabs';
+import MediaUrlInput from '../media/MediaUrlInput';
 
 const BLANK: AgentInput = {
   name: '',
@@ -354,8 +355,8 @@ export default function AgentEditor({ open, agent, onClose, onSaved }: {
                     ) : <>
                       <textarea className={inputCls} rows={2} value={m.body || ''} onChange={(e) => setWa(i, { body: e.target.value })}
                         placeholder="Hi {{first_name|there}}, here is our brochure as promised on the call." />
-                      <input className={inputCls} value={m.media_url || ''} onChange={(e) => setWa(i, { media_url: e.target.value })}
-                        placeholder="Attachment link (optional): https://… PDF or image" inputMode="url" />
+                      <MediaUrlInput value={m.media_url || ''} onChange={(url) => setWa(i, { media_url: url })}
+                        kinds={['image', 'document']} placeholder="Attachment (optional): PDF or image" compact />
                     </>}
                   </div>
                 ))}

@@ -7,6 +7,7 @@ import { checkEmailLimit } from '../usage/usage.service.js';
 import { getSendingConfig, createProviderFromConfig } from '../sending/sending-config.service.js';
 import { campaignProcessQueue } from '../../config/queue.js';
 import { safeQueueAdd } from '../../shared/utils/queue-helper.js';
+import { assertListsAllowChannel } from '../lists/list.service.js';
 
 export async function listCampaigns(orgId: string, pagination: PaginationParams, filters?: { state?: string; search?: string }) {
   let query = db('campaigns').where({ org_id: orgId, is_automation: false });
@@ -197,6 +198,7 @@ export async function validateCampaignReadyToSend(campaign: Record<string, unkno
   // 4. Must have at least one mailing list
   const listIds = await db('campaign_lists').where('campaign_id', campaignId).pluck('list_id');
   if (listIds.length === 0) throw new AppError(400, 'Campaign must have at least one mailing list');
+  await assertListsAllowChannel(orgId, listIds, 'email');
 
   // 5. Must have recipients in those lists
   const recipientCount = await db('contacts')

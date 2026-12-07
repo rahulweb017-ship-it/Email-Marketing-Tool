@@ -1,6 +1,6 @@
 // Turns an AI-drafted workflow outline into automation activities. Pure so it can be unit tested.
 
-export type StepType = 'email' | 'wait' | 'condition' | 'action';
+export type StepType = 'email' | 'wait' | 'condition' | 'action' | 'whatsapp';
 export type StepTrigger = 'after_previous' | 'opened' | 'not_opened' | 'clicked' | 'not_clicked';
 
 export interface DraftStep {

@@ -101,7 +101,7 @@ export default function CampaignWizard({ isOpen, onClose, onSaved, campaign }: C
     setTestEmail('');
     setTestSending(false);
     setTestResults(null);
-    api.get('/lists', { params: { per_page: 100 } }).then(({ data }) => setLists(data.data)).catch(() => {});
+    api.get('/lists', { params: { per_page: 100, channel: 'email' } }).then(({ data }) => setLists(data.data)).catch(() => {});
     api.get('/templates', { params: { per_page: 100 } }).then(({ data }) => setTemplates(data.data)).catch(() => {});
     api.get('/segments', { params: { per_page: 100 } }).then(({ data }) => setSegments(data.data || [])).catch(() => {});
     api.get('/sending-configs').then(async ({ data }) => {
@@ -177,7 +177,7 @@ export default function CampaignWizard({ isOpen, onClose, onSaved, campaign }: C
     if (!quickListName.trim()) return;
     setQuickListLoading(true);
     try {
-      const { data } = await api.post('/lists', { name: quickListName.trim() });
+      const { data } = await api.post('/lists', { name: quickListName.trim(), channels: ['email'] });
       setLists((prev) => [...prev, { id: data.id, name: data.name, contact_count_active: 0 }]);
       setForm((f) => ({ ...f, selectedLists: [...f.selectedLists, data.id] }));
       setQuickListName('');
@@ -496,7 +496,7 @@ export default function CampaignWizard({ isOpen, onClose, onSaved, campaign }: C
                 )}
                 {lists.length === 0 && !showQuickList ? (
                   <p className="text-sm text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-gray-700 rounded-lg p-3">
-                    No mailing lists yet. Click "Create List" above to add one.
+                    No email lists yet. Click "Create List" above, or tick Email on an existing list on the Lists page.
                   </p>
                 ) : lists.length > 0 ? (
                   <div className="space-y-2 max-h-60 overflow-y-auto border rounded-lg p-3">

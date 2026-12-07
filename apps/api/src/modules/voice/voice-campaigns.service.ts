@@ -6,6 +6,8 @@ import { voiceCampaignQueue } from '../../config/queue.js';
 import { AppError } from '../../shared/middleware/error-handler.js';
 import type { PaginationParams } from '../../shared/utils/pagination.js';
 import { safeQueueAdd } from '../../shared/utils/queue-helper.js';
+import { phoneAudienceBreakdown } from '../../shared/utils/phone-audience.js';
+import { assertListsAllowChannel } from '../lists/list.service.js';
 import { checkCallMinutes } from '../usage/usage.service.js';
 import { getNumberRow } from './voice-numbers.service.js';
 import { nudgeDialer } from './voice-calls.service.js';
@@ -153,13 +155,30 @@ export async function previewAudience(orgId: string, campaignId: string) {
   const eligibleCount = Number(eligible);
   // ~2.5 min per answered call incl. ringing, at the campaign's concurrency
   const estimatedHours = Math.ceil((eligibleCount * 2.5) / Math.max(1, campaign.max_concurrent) / 60);
-  return { list_members: Number(total), eligible: eligibleCount, skipped: Number(total) - eligibleCount, estimated_hours: estimatedHours };
+  const reasons = await phoneAudienceBreakdown({
+    orgId, campaignId, campaignListsTable: 'voice_campaign_lists', optOutColumn: 'call_opt_out',
+    consentType: 'voice_marketing', requireConsent: !!campaign.require_consent,
+  });
+  const skipped = Number(total) - eligibleCount;
+  return {
+    list_members: Number(total),
+    eligible: eligibleCount,
+    skipped,
+    skipped_reasons: {
+      ...reasons,
+      duplicate_phone: Math.max(0, skipped - reasons.no_phone - reasons.opted_out - reasons.no_consent),
+    },
+    require_consent: !!campaign.require_consent,
+    estimated_hours: estimatedHours,
+  };
 }
 
 export async function startCampaign(orgId: string, campaignId: string, scheduleAt?: string) {
   const campaign = await getCampaign(orgId, campaignId);
   if (!EDITABLE.includes(campaign.state)) throw new AppError(400, 'This campaign has already started');
   if (!campaign.agent_id || !campaign.number_id) throw new AppError(400, 'Pick an agent and a calling number first');
+  const listIds = await db('voice_campaign_lists').where('campaign_id', campaignId).pluck('list_id');
+  await assertListsAllowChannel(orgId, listIds, 'voice');
   await checkCallMinutes(orgId);
   const when = scheduleAt ? new Date(scheduleAt) : new Date();
   if (scheduleAt && when.getTime() > Date.now() + 60_000) {

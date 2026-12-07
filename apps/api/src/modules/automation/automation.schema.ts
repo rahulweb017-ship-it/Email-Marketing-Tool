@@ -19,7 +19,7 @@ export const createActivitySchema = z.object({
   campaign_id: z.string().uuid(),
   parent_id: z.string().uuid().optional(),
   name: z.string().min(1).max(200),
-  activity_type: z.enum(['email', 'sms', 'action', 'wait', 'condition']),
+  activity_type: z.enum(['email', 'sms', 'action', 'wait', 'condition', 'whatsapp']),
   trigger_type: z.enum([
     'begin', 'activity_completed',
     'mail_opened', 'mail_not_opened',

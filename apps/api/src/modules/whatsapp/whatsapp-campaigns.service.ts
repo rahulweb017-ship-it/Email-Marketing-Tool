@@ -4,6 +4,8 @@ import { whatsappCampaignQueue } from '../../config/queue.js';
 import { AppError } from '../../shared/middleware/error-handler.js';
 import { safeQueueAdd } from '../../shared/utils/queue-helper.js';
 import { toE164 } from '../../shared/utils/phone.js';
+import { phoneAudienceBreakdown } from '../../shared/utils/phone-audience.js';
+import { assertListsAllowChannel } from '../lists/list.service.js';
 import type { PaginationParams } from '../../shared/utils/pagination.js';
 import { checkWhatsAppLimit } from '../usage/usage.service.js';
 import { buildOutbound, queueOutbound } from './whatsapp-messages.service.js';
@@ -129,10 +131,21 @@ export async function previewAudience(orgId: string, campaignId: string) {
   const cap = dailyCap(account);
   const remainingToday = Math.max(0, cap - await getSentToday(account.id));
   const eligibleCount = Number(eligible);
+  const reasons = await phoneAudienceBreakdown({
+    orgId, campaignId, campaignListsTable: 'whatsapp_campaign_lists', optOutColumn: 'whatsapp_opt_out',
+    consentType: 'whatsapp_marketing', requireConsent: !!campaign.require_consent,
+  });
+  const skipped = Number(total) - eligibleCount;
   return {
     list_members: Number(total),
     eligible: eligibleCount,
-    skipped: Number(total) - eligibleCount,
+    skipped,
+    skipped_reasons: {
+      ...reasons,
+      // Contacts that share a phone number with another list member get one message
+      duplicate_phone: Math.max(0, skipped - reasons.no_phone - reasons.opted_out - reasons.no_consent),
+    },
+    require_consent: !!campaign.require_consent,
     daily_cap: cap,
     remaining_today: remainingToday,
     estimated_days: eligibleCount <= remainingToday ? 1 : 1 + Math.ceil((eligibleCount - remainingToday) / Math.max(cap, 1)),
@@ -147,6 +160,8 @@ export async function scheduleCampaign(orgId: string, campaignId: string, schedu
     throw new AppError(400, 'Meta only allows approved templates for campaigns. Pick a template.');
   }
   if (campaign.account_status !== 'connected') throw new AppError(400, 'The WhatsApp number for this campaign is not connected');
+  const listIds = await db('whatsapp_campaign_lists').where('campaign_id', campaignId).pluck('list_id');
+  await assertListsAllowChannel(orgId, listIds, 'whatsapp');
 
   const when = scheduleAt ? new Date(scheduleAt) : new Date();
   if (scheduleAt && when.getTime() > Date.now() + 60_000) {

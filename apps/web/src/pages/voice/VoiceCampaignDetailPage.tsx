@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Pause, Pencil, Play, Rocket, Trash2, XCircle } from 'lucide-react';
+import { ArrowLeft, Pause, Pencil, Play, Rocket, ShieldCheck, Trash2, XCircle } from 'lucide-react';
 import { CallStatusBadge, OutcomeBadge, VoiceCampaignBadge } from '../../components/voice/VoiceBadges';
 import CampaignEditor from '../../components/voice/CampaignEditor';
 import { cardCls, inputCls, primaryBtn, secondaryBtn } from '../../components/voice/VoiceTabs';
 import ConfirmDialog from '../../components/ui/ConfirmDialog';
+import GrantConsentModal from '../../components/consent/GrantConsentModal';
 import Modal from '../../components/ui/Modal';
 import Pagination from '../../components/ui/Pagination';
 import { PageLoader } from '../../components/ui/Spinner';
@@ -35,6 +36,7 @@ export default function VoiceCampaignDetailPage() {
   const [scheduleAt, setScheduleAt] = useState('');
   const [confirm, setConfirm] = useState<'cancel' | 'delete' | null>(null);
   const [busy, setBusy] = useState(false);
+  const [consentOpen, setConsentOpen] = useState(false);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -199,6 +201,21 @@ export default function VoiceCampaignDetailPage() {
               <div className="p-3 rounded-lg bg-violet-50 dark:bg-violet-900/30"><div className="text-xl font-semibold text-violet-700 dark:text-violet-300">{preview.eligible.toLocaleString('en-IN')}</div><div className="text-xs text-gray-500">will be called</div></div>
               <div className="p-3 rounded-lg bg-gray-50 dark:bg-gray-700/40"><div className="text-xl font-semibold text-gray-900 dark:text-gray-100">{preview.skipped.toLocaleString('en-IN')}</div><div className="text-xs text-gray-500">skipped</div></div>
             </div>
+            {preview.skipped_reasons && preview.skipped > 0 && (
+              <p className="text-xs text-gray-500">
+                Skipped: {[
+                  preview.skipped_reasons.no_consent && `${preview.skipped_reasons.no_consent.toLocaleString('en-IN')} without call consent`,
+                  preview.skipped_reasons.no_phone && `${preview.skipped_reasons.no_phone.toLocaleString('en-IN')} without a valid phone`,
+                  preview.skipped_reasons.opted_out && `${preview.skipped_reasons.opted_out.toLocaleString('en-IN')} opted out`,
+                  preview.skipped_reasons.duplicate_phone && `${preview.skipped_reasons.duplicate_phone.toLocaleString('en-IN')} sharing a number`,
+                ].filter(Boolean).join(', ')}
+              </p>
+            )}
+            {c.require_consent && (preview.skipped_reasons?.no_consent ?? 0) > 0 && (
+              <button onClick={() => setConsentOpen(true)} className="flex items-center gap-1.5 text-violet-700 dark:text-violet-300 hover:underline">
+                <ShieldCheck className="h-4 w-4" /> Record call consent for these lists
+              </button>
+            )}
             {preview.eligible === 0
               ? <p className="text-red-600">Nobody in these lists can be called. Check that contacts have phone numbers{c.require_consent ? ' and call consent' : ''}.</p>
               : <p className="text-gray-600 dark:text-gray-300">At {c.max_concurrent} calls at once this takes roughly {preview.estimated_hours < 1 ? 'under an hour' : `${Math.ceil(preview.estimated_hours)} calling hours`}. Calls pause outside {c.window_start.slice(0, 5)}–{c.window_end.slice(0, 5)} IST and continue the next day.</p>}
@@ -209,6 +226,11 @@ export default function VoiceCampaignDetailPage() {
           </div>
         )}
       </Modal>
+
+      <GrantConsentModal isOpen={consentOpen} onClose={() => setConsentOpen(false)}
+        onDone={async () => { try { setPreview(await previewVoiceCampaign(c.id)); } catch { /* keep old numbers */ } }}
+        listIds={c.list_ids || c.lists?.map((l) => l.id) || []} types={['voice_marketing']} defaultTypes={['voice_marketing']}
+        targetLabel={c.lists?.length === 1 ? `the list "${c.lists[0].name}"` : 'the lists in this campaign'} />
 
       <ConfirmDialog isOpen={!!confirm} onClose={() => setConfirm(null)} onConfirm={doConfirm} loading={busy}
         title={confirm === 'delete' ? 'Delete this campaign?' : 'Cancel this campaign?'}

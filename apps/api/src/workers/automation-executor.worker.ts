@@ -5,6 +5,7 @@ import { redis } from '../config/redis.js';
 import { emailSendQueue } from '../config/queue.js';
 import { queueCall } from '../modules/voice/voice-calls.service.js';
 import { getOrgLimits } from '../modules/usage/usage.service.js';
+import { parseStepConfig, sendWhatsAppForAutomation } from '../modules/whatsapp/whatsapp-automation.js';
 
 // Children scheduled as soon as the parent step runs. "Not opened/clicked/replied" steps wait out
 // their interval and are cancelled by the event worker if the contact does engage.
@@ -113,6 +114,7 @@ async function executeTrace(trace: Record<string, unknown>, now: Date) {
 
   // 3. Execute based on activity type
   let conditionResult: boolean | null = null;
+  let stepNote: string | null = null;
   switch (trace.activity_type) {
     case 'email':
       // The editor's "Start" node is stored as an email activity without a template; it only marks the entry point.
@@ -122,6 +124,17 @@ async function executeTrace(trace: Record<string, unknown>, now: Date) {
     case 'action':
       await executeActionActivity(trace);
       break;
+    case 'whatsapp': {
+      const result = await sendWhatsAppForAutomation({
+        orgId: trace.org_id as string,
+        contactId: trace.contact_id as string,
+        traceId,
+        config: parseStepConfig(trace.action_config),
+      });
+      // Contacts who can't be messaged are skipped (with the reason) and still move on to the next step
+      stepNote = result.ok ? 'whatsapp_queued' : `WhatsApp skipped: ${result.reason}`.slice(0, 500);
+      break;
+    }
     case 'wait':
       // Wait activities just pass through - the delay was in the schedule
       break;
@@ -136,7 +149,7 @@ async function executeTrace(trace: Record<string, unknown>, now: Date) {
     state: 'processed',
     state_message: conditionResult !== null
       ? (conditionResult ? 'condition_met' : 'condition_not_met')
-      : null,
+      : stepNote,
     processed_at: now,
   });
 

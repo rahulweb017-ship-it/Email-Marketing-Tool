@@ -158,3 +158,38 @@ export function withinServiceWindow(lastInboundAt: Date | string | null | undefi
   if (!lastInboundAt) return false;
   return now.getTime() - new Date(lastInboundAt).getTime() < 24 * 60 * 60 * 1000;
 }
+
+// ── Automation WhatsApp step ──
+
+export interface WhatsAppStepConfig {
+  account_id?: string;
+  template_id?: string | null;
+  body?: string | null;
+  media?: { type: string; url: string; filename?: string } | null;
+  variable_mapping?: Record<string, string>;
+  /** Only message contacts with a granted whatsapp_marketing consent record (default true). */
+  require_consent?: boolean;
+}
+
+/**
+ * Config problems that make an automation WhatsApp step unusable, or null when it's fine.
+ * Shared by the editor's save validation, the start check and the executor.
+ */
+export function whatsappStepConfigError(
+  config: WhatsAppStepConfig,
+  account?: { provider: string } | null,
+  template?: { source: string; status?: string } | null,
+): string | null {
+  if (!config.account_id) return 'Pick the WhatsApp number to send from';
+  if (!config.template_id && !config.body?.trim() && !config.media?.url) return 'Add a message or pick a template';
+  if (account?.provider === 'meta_cloud') {
+    // Automation messages go out whenever the step fires, usually outside Meta's 24h window
+    if (!config.template_id || !template || template.source !== 'meta') {
+      return 'Meta numbers need an approved Meta template for automation messages';
+    }
+  }
+  if (template?.source === 'meta' && template.status && template.status !== 'APPROVED') {
+    return `The template is ${template.status}, not APPROVED`;
+  }
+  return null;
+}

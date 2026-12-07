@@ -2,16 +2,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import clsx from 'clsx';
 import {
-  Search, Send, Sparkles, Bot, User, Check, CheckCheck, Clock, AlertCircle, GraduationCap, UserPlus,
-  PauseCircle, PlayCircle, XCircle, MessagesSquare, FileText, Flame,
+  Search, Send, Sparkles, Bot, User, Check, CheckCheck, Clock, AlertCircle, GraduationCap, UserPlus, PauseCircle, PlayCircle, XCircle, MessagesSquare, FileText, Flame, Paperclip, X,
 } from 'lucide-react';
 import WhatsAppTabs from '../../components/whatsapp/WhatsAppTabs';
 import Modal from '../../components/ui/Modal';
 import EmptyState from '../../components/ui/EmptyState';
+import MediaLibraryModal from '../../components/media/MediaLibraryModal';
 import { TextInput, CheckboxInput } from '../../components/ui/FormField';
 import { useToastStore } from '../../stores/toast.store';
 import {
-  apiError, formatPhone, getConversation, getConversationMessages, listConversations, listWaTemplates, replyToConversation,
+  apiError, type WaMediaInput, formatPhone, getConversation, getConversationMessages, listConversations, listWaTemplates, replyToConversation,
   saveConversationContact, suggestReplies, teachWaAi, updateConversation,
   type WaConversation, type WaMessage, type WaTemplate,
 } from '../../api/whatsapp';
@@ -64,6 +64,8 @@ export default function WhatsAppInboxPage() {
   const [messages, setMessages] = useState<WaMessage[]>([]);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
+  const [attachment, setAttachment] = useState<WaMediaInput | null>(null);
+  const [attachOpen, setAttachOpen] = useState(false);
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [suggesting, setSuggesting] = useState(false);
   const [templates, setTemplates] = useState<WaTemplate[]>([]);
@@ -121,8 +123,11 @@ export default function WhatsAppInboxPage() {
     if (!active) return;
     setSending(true);
     try {
-      await replyToConversation(active.id, templateId ? { template_id: templateId } : { body: body ?? text });
-      setText(''); setSuggestions([]);
+      const msg = body ?? text;
+      await replyToConversation(active.id, templateId
+        ? { template_id: templateId }
+        : { ...(msg.trim() ? { body: msg } : {}), ...(attachment ? { media: attachment } : {}) });
+      setText(''); setSuggestions([]); setAttachment(null);
       await loadThread(active.id, true);
       loadList();
     } catch (err) {
@@ -307,7 +312,18 @@ export default function WhatsAppInboxPage() {
                     <button onClick={() => setTemplateOpen(true)} className="flex items-center gap-1 px-3 py-2 rounded-lg bg-green-600 text-white text-sm shrink-0"><FileText className="h-4 w-4" /> Send template</button>
                   </div>
                 ) : (
+                  <>
+                  {attachment && (
+                    <div className="flex items-center gap-2 mb-2 px-3 py-1.5 rounded-lg bg-gray-100 dark:bg-gray-700 text-xs text-gray-700 dark:text-gray-200 w-fit max-w-full">
+                      <Paperclip className="h-3.5 w-3.5 shrink-0" />
+                      <span className="truncate">{attachment.filename || attachment.url.split('/').pop()}</span>
+                      <button onClick={() => setAttachment(null)} title="Remove attachment" className="text-gray-400 hover:text-red-600"><X className="h-3.5 w-3.5" /></button>
+                    </div>
+                  )}
                   <div className="flex items-end gap-2">
+                    <button onClick={() => setAttachOpen(true)} title="Attach an image, video or PDF" className="p-2.5 rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700">
+                      <Paperclip className="h-5 w-5" />
+                    </button>
                     <button onClick={suggest} disabled={suggesting} title="Suggest replies with AI"
                       className="p-2.5 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/30 disabled:opacity-50">
                       <Sparkles className={clsx('h-5 w-5', suggesting && 'animate-pulse')} />
@@ -316,13 +332,16 @@ export default function WhatsAppInboxPage() {
                       <FileText className="h-5 w-5" />
                     </button>
                     <textarea value={text} onChange={(e) => setText(e.target.value)} rows={1} placeholder="Type a message"
-                      onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && text.trim()) { e.preventDefault(); send(); } }}
+                      onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && (text.trim() || attachment)) { e.preventDefault(); send(); } }}
                       className="flex-1 resize-none max-h-40 px-3 py-2.5 text-sm rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100" />
-                    <button onClick={() => send()} disabled={sending || !text.trim()} className="p-2.5 rounded-lg bg-green-600 text-white hover:bg-green-700 disabled:opacity-50">
+                    <button onClick={() => send()} disabled={sending || (!text.trim() && !attachment)} className="p-2.5 rounded-lg bg-green-600 text-white hover:bg-green-700 disabled:opacity-50">
                       <Send className="h-5 w-5" />
                     </button>
                   </div>
+                  </>
                 )}
+                <MediaLibraryModal isOpen={attachOpen} onClose={() => setAttachOpen(false)} kinds={['image', 'video', 'document']} title="Attach a file"
+                  onSelect={(a) => setAttachment({ type: a.kind, url: a.url, ...(a.kind === 'document' ? { filename: a.name } : {}) })} />
               </div>
             </>
           )}

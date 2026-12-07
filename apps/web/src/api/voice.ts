@@ -271,7 +271,10 @@ export const createVoiceCampaign = (body: CampaignInput) => api.post<VoiceCampai
 export const updateVoiceCampaign = (id: string, body: Partial<CampaignInput>) => api.patch<VoiceCampaign>(`/voice/campaigns/${id}`, body).then((r) => r.data);
 export const deleteVoiceCampaign = (id: string) => api.delete(`/voice/campaigns/${id}`);
 export const previewVoiceCampaign = (id: string) =>
-  api.get<{ list_members: number; eligible: number; skipped: number; estimated_hours: number }>(`/voice/campaigns/${id}/preview`).then((r) => r.data);
+  api.get<{
+    list_members: number; eligible: number; skipped: number; estimated_hours: number;
+    skipped_reasons?: { no_phone: number; opted_out: number; no_consent: number; duplicate_phone: number };
+  }>(`/voice/campaigns/${id}/preview`).then((r) => r.data);
 export const startVoiceCampaign = (id: string, schedule_at?: string) => api.post<VoiceCampaign>(`/voice/campaigns/${id}/start`, { schedule_at }).then((r) => r.data);
 export const pauseVoiceCampaign = (id: string) => api.post(`/voice/campaigns/${id}/pause`).then((r) => r.data);
 export const resumeVoiceCampaign = (id: string) => api.post(`/voice/campaigns/${id}/resume`).then((r) => r.data);

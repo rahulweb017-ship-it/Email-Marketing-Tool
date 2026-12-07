@@ -21,12 +21,12 @@ export default function CampaignEditor({ open, campaign, onClose, onSaved }: {
   const [form, setForm] = useState<CampaignInput>(BLANK);
   const [agents, setAgents] = useState<VoiceAgent[]>([]);
   const [numbers, setNumbers] = useState<VoiceNumber[]>([]);
-  const [lists, setLists] = useState<Array<{ id: string; name: string; contact_count?: number }>>([]);
+  const [lists, setLists] = useState<Array<{ id: string; name: string; contact_count?: number; contact_count_phone?: number }>>([]);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!open) return;
-    Promise.all([listVoiceAgents(), listVoiceNumbers(), api.get('/lists', { params: { per_page: 100 } })])
+    Promise.all([listVoiceAgents(), listVoiceNumbers(), api.get('/lists', { params: { per_page: 100, channel: 'voice' } })])
       .then(([a, n, l]) => {
         const activeAgents = a.filter((x) => x.is_active);
         const activeNumbers = n.filter((x) => x.is_active);
@@ -88,14 +88,14 @@ export default function CampaignEditor({ open, campaign, onClose, onSaved }: {
 
         <div>
           <label className={labelCls}>Who to call</label>
-          {lists.length === 0 ? <p className="text-sm text-gray-500">You have no contact lists yet.</p> : (
+          {lists.length === 0 ? <p className="text-sm text-gray-500">No lists are set up for AI calls yet. On the Lists page, edit a list and tick AI calls.</p> : (
             <div className="max-h-44 overflow-y-auto border border-gray-200 dark:border-gray-700 rounded-lg divide-y divide-gray-100 dark:divide-gray-700">
               {lists.map((l) => (
                 <label key={l.id} className="flex items-center gap-2 px-3 py-2 text-sm cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700/40">
                   <input type="checkbox" className="accent-violet-600" checked={form.list_ids.includes(l.id)}
                     onChange={(e) => set('list_ids', e.target.checked ? [...form.list_ids, l.id] : form.list_ids.filter((x) => x !== l.id))} />
                   <span className="text-gray-800 dark:text-gray-200">{l.name}</span>
-                  {l.contact_count !== undefined && <span className="ml-auto text-xs text-gray-500">{Number(l.contact_count).toLocaleString('en-IN')}</span>}
+                  {(l.contact_count_phone ?? l.contact_count) !== undefined && <span className="ml-auto text-xs text-gray-500">{Number(l.contact_count_phone ?? l.contact_count).toLocaleString('en-IN')} with a phone</span>}
                 </label>
               ))}
             </div>

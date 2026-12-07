@@ -29,6 +29,8 @@ export const bulkImportSchema = z.object({
   contacts: z.array(importRowSchema).min(1).max(10000),
   list_id: z.string().uuid().optional(),
   default_country: z.string().length(2).optional(),
+  /** Record that these contacts agreed to be contacted on these channels (e.g. WhatsApp marketing). */
+  grant_consent: z.array(z.enum(['email_marketing', 'whatsapp_marketing', 'voice_marketing'])).max(3).optional(),
 });
 
 export const createTagSchema = z.object({
@@ -37,10 +39,13 @@ export const createTagSchema = z.object({
 });
 
 export const bulkActionSchema = z.object({
-  action: z.enum(['delete', 'tag', 'untag', 'add_to_list', 'remove_from_list', 'blacklist', 'unblacklist']),
+  action: z.enum(['delete', 'tag', 'untag', 'add_to_list', 'remove_from_list', 'blacklist', 'unblacklist', 'grant_consent', 'revoke_consent']),
   contact_ids: z.array(z.string().uuid()).min(1).max(1000),
   tag_id: z.string().uuid().optional(),
   list_id: z.string().uuid().optional(),
+  /** grant_consent / revoke_consent: which consent. add_to_list: optional consents to record for the added contacts. */
+  consent_type: z.enum(['email_marketing', 'whatsapp_marketing', 'voice_marketing']).optional(),
+  grant_consent: z.array(z.enum(['email_marketing', 'whatsapp_marketing', 'voice_marketing'])).max(3).optional(),
 });
 
 export type CreateContactInput = z.infer<typeof createContactSchema>;

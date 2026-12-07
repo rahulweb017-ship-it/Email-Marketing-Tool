@@ -2,6 +2,8 @@ import { v4 as uuidv4 } from 'uuid';
 import { db } from '../../config/database.js';
 import { AppError } from '../../shared/middleware/error-handler.js';
 import type { PaginationParams } from '../../shared/utils/pagination.js';
+import { getOrgLimits } from '../usage/usage.service.js';
+import { parseStepConfig, whatsappStepConfigError, type WhatsAppStepConfig } from '../whatsapp/whatsapp-automation.js';
 import type { CreateAutomationCampaignInput, UpdateAutomationCampaignInput, CreateActivityInput, UpdateActivityInput } from './automation.schema.js';
 
 // ---- Automation Campaigns ----
@@ -95,6 +97,16 @@ export async function startAutomationCampaign(orgId: string, campaignId: string)
     throw new AppError(400, 'Choose a list or segment as the audience before starting');
   }
 
+  const waSteps = await db('automation_activities').where({ campaign_id: campaignId, activity_type: 'whatsapp' });
+  if (waSteps.length) {
+    const limits = await getOrgLimits(orgId);
+    if (!limits.features?.whatsapp) throw new AppError(403, 'Your plan does not include WhatsApp. Remove the WhatsApp steps or upgrade.');
+    for (const step of waSteps) {
+      const error = await whatsappStepError(orgId, parseStepConfig(step.action_config));
+      if (error) throw new AppError(400, `WhatsApp step "${step.name}": ${error}`);
+    }
+  }
+
   await db('automation_campaigns').where('id', campaignId).update({
     state: 'running',
     updated_at: new Date(),
@@ -131,6 +143,19 @@ export async function deleteAutomationCampaign(orgId: string, campaignId: string
 }
 
 // ---- Activities ----
+
+/** Validate a WhatsApp step's config against the org's own number and template. */
+async function whatsappStepError(orgId: string, config: WhatsAppStepConfig): Promise<string | null> {
+  const account = config.account_id
+    ? await db('whatsapp_accounts').where({ id: config.account_id, org_id: orgId }).first()
+    : null;
+  if (config.account_id && !account) return 'The WhatsApp number was not found';
+  const template = config.template_id
+    ? await db('whatsapp_templates').where({ id: config.template_id, org_id: orgId }).first()
+    : null;
+  if (config.template_id && !template) return 'The template was not found';
+  return whatsappStepConfigError(config, account, template);
+}
 
 export async function createActivity(orgId: string, input: CreateActivityInput) {
   const campaign = await db('automation_campaigns').where({ id: input.campaign_id, org_id: orgId }).first();
@@ -179,7 +204,14 @@ export async function updateActivity(orgId: string, activityId: string, input: U
     if (input[field] !== undefined) updates[field] = input[field] ?? null;
   }
   if (input.activity_filter !== undefined) updates.activity_filter = JSON.stringify(input.activity_filter);
-  if (input.action_config !== undefined) updates.action_config = JSON.stringify(input.action_config);
+  if (input.action_config !== undefined) {
+    // Saving a configured WhatsApp step: reject configs that could never send (an empty, just-dropped node is fine)
+    if ((input.activity_type ?? activity.activity_type) === 'whatsapp' && Object.keys(input.action_config).length) {
+      const error = await whatsappStepError(orgId, input.action_config as WhatsAppStepConfig);
+      if (error) throw new AppError(400, error);
+    }
+    updates.action_config = JSON.stringify(input.action_config);
+  }
 
   if (Object.keys(updates).length > 0) {
     updates.updated_at = new Date();
@@ -206,7 +238,7 @@ export async function listTags(orgId: string) {
 }
 
 export async function listMailingLists(orgId: string) {
-  return db('mailing_lists').where('org_id', orgId).select('id', 'name');
+  return db('mailing_lists').where('org_id', orgId).select('id', 'name', 'channels');
 }
 
 // ---- Participants ----

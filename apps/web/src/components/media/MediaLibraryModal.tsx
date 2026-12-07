@@ -4,6 +4,7 @@ import Modal from '../ui/Modal';
 import AiImageGeneratorModal from '../ai/AiImageGeneratorModal';
 import { useToastStore } from '../../stores/toast.store';
 import { listMedia, uploadMedia, deleteMedia, type MediaAsset } from '../../api/media';
+import { kindFromUrl } from './mediaKind';
 
 interface MediaLibraryModalProps {
   isOpen: boolean;
@@ -110,7 +111,10 @@ export default function MediaLibraryModal({ isOpen, onClose, onSelect, kinds, ti
   const useUrl = () => {
     const url = urlInput.trim();
     if (!/^https?:\/\/\S+$/i.test(url)) { addToast('Enter a full link starting with https://', 'warning'); return; }
-    choose({ url, name: url.split('/').pop() || 'image', kind: 'image', width: null, height: null });
+    const name = decodeURIComponent(url.split(/[?#]/)[0].split('/').pop() || '') || 'file';
+    const kind = kindFromUrl(url);
+    if (kinds && !kinds.includes(kind)) { addToast(`That link looks like ${kind === 'document' ? 'a document' : `a ${kind}`}; pick ${kinds.join(' or ')} here`, 'warning'); return; }
+    choose({ url, name, kind, width: null, height: null });
   };
 
   const copyLink = async (asset: MediaAsset) => {

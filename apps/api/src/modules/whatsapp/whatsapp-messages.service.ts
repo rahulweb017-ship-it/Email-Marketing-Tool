@@ -19,9 +19,11 @@ interface QueueOptions {
   media?: { type: string; url: string; filename?: string } | null;
   templateId?: string | null;
   variableMapping?: Record<string, string>;
-  sentBy: 'user' | 'campaign' | 'ai' | 'api' | 'system';
+  /** 'automation' is bulk traffic like 'campaign': daily cap and quiet hours apply. */
+  sentBy: 'user' | 'campaign' | 'ai' | 'api' | 'system' | 'automation';
   userId?: string | null;
   campaignId?: string | null;
+  automationTraceId?: string | null;
   /** Enforce Meta's 24h rule for free-form messages (off for campaign expansion, which checks templates up front) */
   enforceWindow?: boolean;
 }
@@ -73,6 +75,7 @@ export async function queueOutbound(opts: QueueOptions) {
     account_id: opts.account.id,
     conversation_id: conversation.id,
     campaign_id: opts.campaignId ?? null,
+    ...(opts.automationTraceId ? { automation_trace_id: opts.automationTraceId } : {}),
     contact_id: opts.contact?.id ?? conversation.contact_id ?? null,
     phone_e164: opts.phoneE164,
     direction: 'out',

@@ -12,7 +12,8 @@ listRouter.use(authenticate, checkTenantStatus);
 listRouter.get('/', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const pagination = parsePagination(req);
-    const { data, total } = await listService.listMailingLists(req.user!.org_id, pagination);
+    const channel = listService.isListChannel(req.query.channel) ? req.query.channel : undefined;
+    const { data, total } = await listService.listMailingLists(req.user!.org_id, pagination, channel);
     res.json(paginatedResponse(data, total, pagination));
   } catch (err) {
     next(err);

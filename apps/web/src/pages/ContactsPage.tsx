@@ -13,6 +13,7 @@ import { TableSkeleton } from '../components/ui/Skeleton';
 import { useToastStore } from '../stores/toast.store';
 import ContactFormModal from '../components/contacts/ContactFormModal';
 import ImportContactsModal from '../components/contacts/ImportContactsModal';
+import GrantConsentModal from '../components/consent/GrantConsentModal';
 import BulkActionBar from '../components/contacts/BulkActionBar';
 import ExportContactsModal from '../components/contacts/ExportContactsModal';
 import { validateContact, bulkValidateContacts } from '../api/email-validation';
@@ -173,6 +174,7 @@ export default function ContactsPage() {
   const [deleteTarget, setDeleteTarget] = useState<Contact | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [consentOpen, setConsentOpen] = useState(false);
   const [bulkConfirm, setBulkConfirm] = useState<{ action: string; extraId?: string } | null>(null);
   const [bulkProcessing, setBulkProcessing] = useState(false);
   const [validatingId, setValidatingId] = useState<string | null>(null);
@@ -281,6 +283,10 @@ export default function ContactsPage() {
   };
 
   const handleBulkAction = (action: string, extraId?: string) => {
+    if (action === 'consent') {
+      setConsentOpen(true);
+      return;
+    }
     if (action === 'validate') {
       handleBulkValidate();
       return;
@@ -497,6 +503,10 @@ export default function ContactsPage() {
           <Pagination page={page} total={total} perPage={perPage} onPageChange={setPage} onPerPageChange={(val) => { setPerPage(val); setPage(1); }} />
         </>
       )}
+
+      <GrantConsentModal isOpen={consentOpen} onClose={() => setConsentOpen(false)}
+        onDone={() => { setSelected(new Set()); fetchContacts(); }}
+        contactIds={Array.from(selected)} targetLabel={`${selected.size} selected contact${selected.size === 1 ? '' : 's'}`} />
 
       <BulkActionBar
         selectedCount={selected.size}

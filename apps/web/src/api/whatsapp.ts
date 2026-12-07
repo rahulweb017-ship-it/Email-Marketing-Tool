@@ -196,14 +196,15 @@ export const createWaTemplate = (body: { account_id: string; name: string; body:
 export const deleteWaTemplate = (id: string) => api.delete(`/whatsapp/templates/${id}`);
 
 // ─── Messages / inbox ───
-export const sendWaMessage = (body: { account_id: string; contact_id?: string; phone?: string; body?: string; template_id?: string; variable_mapping?: Record<string, string> }) =>
+export type WaMediaInput = { type: 'image' | 'document' | 'video'; url: string; filename?: string };
+export const sendWaMessage = (body: { account_id: string; contact_id?: string; phone?: string; body?: string; media?: WaMediaInput; template_id?: string; variable_mapping?: Record<string, string> }) =>
   api.post<WaMessage>('/whatsapp/messages', body).then((r) => r.data);
 export const listConversations = (params: { page?: number; per_page?: number; account_id?: string; status?: string; unread?: boolean; search?: string }) =>
   api.get<Paginated<WaConversation>>('/whatsapp/conversations', { params }).then((r) => r.data);
 export const getConversation = (id: string) => api.get<WaConversation>(`/whatsapp/conversations/${id}`).then((r) => r.data);
 export const getConversationMessages = (id: string) =>
   api.get<{ data: WaMessage[] }>(`/whatsapp/conversations/${id}/messages`, { params: { limit: 100 } }).then((r) => r.data.data);
-export const replyToConversation = (id: string, body: { body?: string; template_id?: string; variable_mapping?: Record<string, string> }) =>
+export const replyToConversation = (id: string, body: { body?: string; media?: WaMediaInput; template_id?: string; variable_mapping?: Record<string, string> }) =>
   api.post<WaMessage>(`/whatsapp/conversations/${id}/reply`, body).then((r) => r.data);
 export const updateConversation = (id: string, body: { status?: string; ai_paused?: boolean }) =>
   api.patch<WaConversation>(`/whatsapp/conversations/${id}`, body).then((r) => r.data);
@@ -231,7 +232,11 @@ export const createWaCampaign = (body: CampaignBody) => api.post<WaCampaign>('/w
 export const updateWaCampaign = (id: string, body: Partial<CampaignBody>) => api.patch<WaCampaign>(`/whatsapp/campaigns/${id}`, body).then((r) => r.data);
 export const deleteWaCampaign = (id: string) => api.delete(`/whatsapp/campaigns/${id}`);
 export const getWaAudience = (id: string) =>
-  api.get<{ list_members: number; eligible: number; skipped: number; daily_cap: number; remaining_today: number; estimated_days: number }>(`/whatsapp/campaigns/${id}/audience`).then((r) => r.data);
+  api.get<{
+    list_members: number; eligible: number; skipped: number; daily_cap: number; remaining_today: number; estimated_days: number;
+    skipped_reasons?: { no_phone: number; opted_out: number; no_consent: number; duplicate_phone: number };
+    require_consent?: boolean;
+  }>(`/whatsapp/campaigns/${id}/audience`).then((r) => r.data);
 export const scheduleWaCampaign = (id: string, schedule_at?: string) => api.post<WaCampaign>(`/whatsapp/campaigns/${id}/schedule`, { schedule_at }).then((r) => r.data);
 export const pauseWaCampaign = (id: string) => api.post<WaCampaign>(`/whatsapp/campaigns/${id}/pause`).then((r) => r.data);
 export const resumeWaCampaign = (id: string) => api.post<WaCampaign>(`/whatsapp/campaigns/${id}/resume`).then((r) => r.data);

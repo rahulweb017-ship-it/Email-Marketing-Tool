@@ -63,8 +63,11 @@ export default function SettingsPage() {
   const [editTarget, setEditTarget] = useState<SendingConfig | null>(null);
 
   // Consent state
-  const [consentOverview, setConsentOverview] = useState<{ total_contacts: number; with_consent: number; without_consent: number } | null>(null);
-  const [recentChanges, setRecentChanges] = useState<Array<{ id: string; email: string; consent_type: string; status: string; source: string; updated_at: string }>>([]);
+  const [consentOverview, setConsentOverview] = useState<{
+    total_contacts: number; with_consent: number; without_consent: number; with_phone?: number;
+    channels?: Record<'email' | 'whatsapp' | 'voice', { consented: number; opted_out: number }>;
+  } | null>(null);
+  const [recentChanges, setRecentChanges] = useState<Array<{ id: string; email: string | null; phone_e164?: string | null; consent_type: string; status: string; source: string; updated_at: string }>>([]);
   const [loadingConsent, setLoadingConsent] = useState(false);
   const [exportingConsent, setExportingConsent] = useState(false);
 
@@ -322,26 +325,35 @@ export default function SettingsPage() {
       {activeTab === 'consent' && (
         <div className="space-y-6">
           {/* Overview Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
             <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-6 text-center">
               <p className="text-3xl font-bold text-gray-900 dark:text-gray-100">
                 {loadingConsent ? '-' : consentOverview?.total_contacts ?? 0}
               </p>
               <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Total Contacts</p>
+              {consentOverview?.with_phone !== undefined && (
+                <p className="text-xs text-gray-400 mt-1">{consentOverview.with_phone} with a valid mobile</p>
+              )}
             </div>
-            <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-6 text-center">
-              <p className="text-3xl font-bold text-green-600">
-                {loadingConsent ? '-' : consentOverview?.with_consent ?? 0}
-              </p>
-              <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">With Email Marketing Consent</p>
-            </div>
-            <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-6 text-center">
-              <p className="text-3xl font-bold text-amber-600">
-                {loadingConsent ? '-' : consentOverview?.without_consent ?? 0}
-              </p>
-              <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Without Consent</p>
-            </div>
+            {([
+              ['email', 'Email marketing consent'],
+              ['whatsapp', 'WhatsApp consent'],
+              ['voice', 'AI call consent'],
+            ] as const).map(([key, label]) => {
+              const ch = consentOverview?.channels?.[key];
+              const value = ch?.consented ?? (key === 'email' ? consentOverview?.with_consent ?? 0 : 0);
+              return (
+                <div key={key} className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-6 text-center">
+                  <p className="text-3xl font-bold text-green-600">{loadingConsent ? '-' : value}</p>
+                  <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">{label}</p>
+                  {!!ch?.opted_out && <p className="text-xs text-amber-600 mt-1">{ch.opted_out} opted out</p>}
+                </div>
+              );
+            })}
           </div>
+          <p className="text-xs text-gray-500 dark:text-gray-400 -mt-3">
+            Record WhatsApp or call consent in bulk while importing contacts, from a list's shield icon on the Lists page, or by selecting contacts and choosing Consent.
+          </p>
 
           {/* Export + Recent Changes */}
           <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-6">
@@ -366,7 +378,7 @@ export default function SettingsPage() {
               <table className="w-full">
                 <thead className="bg-gray-50 dark:bg-gray-700 border-b dark:border-gray-600">
                   <tr>
-                    <th className="text-left px-4 py-2 text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Email</th>
+                    <th className="text-left px-4 py-2 text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Contact</th>
                     <th className="text-left px-4 py-2 text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Type</th>
                     <th className="text-left px-4 py-2 text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Status</th>
                     <th className="text-left px-4 py-2 text-xs font-medium text-gray-500 dark:text-gray-400 uppercase">Source</th>
@@ -376,7 +388,7 @@ export default function SettingsPage() {
                 <tbody className="divide-y dark:divide-gray-700">
                   {recentChanges.map((change) => (
                     <tr key={change.id} className="hover:bg-gray-50 dark:hover:bg-gray-700/50">
-                      <td className="px-4 py-2 text-sm text-gray-700 dark:text-gray-300">{change.email}</td>
+                      <td className="px-4 py-2 text-sm text-gray-700 dark:text-gray-300">{change.email || change.phone_e164 || '-'}</td>
                       <td className="px-4 py-2 text-sm text-gray-600 dark:text-gray-400 capitalize">
                         {change.consent_type.replace(/_/g, ' ')}
                       </td>

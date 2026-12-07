@@ -1,5 +1,5 @@
 import { motion, AnimatePresence } from 'framer-motion';
-import { Trash2, Tag, ListPlus, ShieldBan, X, CheckCircle } from 'lucide-react';
+import { Trash2, Tag, ListPlus, ShieldBan, ShieldCheck, X, CheckCircle } from 'lucide-react';
 
 interface BulkActionBarProps {
   selectedCount: number;
@@ -47,6 +47,13 @@ export default function BulkActionBar({ selectedCount, onAction, onClear }: Bulk
               title="Add to list"
             >
               <ListPlus className="h-4 w-4" /> Add to List
+            </button>
+            <button
+              onClick={() => onAction('consent')}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg hover:bg-white/10 text-gray-300 hover:text-white transition-colors"
+              title="Record WhatsApp / call consent for the selected contacts"
+            >
+              <ShieldCheck className="h-4 w-4" /> Consent
             </button>
             <button
               onClick={() => onAction('validate')}

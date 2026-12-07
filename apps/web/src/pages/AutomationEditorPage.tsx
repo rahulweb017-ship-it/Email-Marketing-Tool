@@ -5,12 +5,13 @@ import ReactFlow, {
   type Connection, type Node, type Edge, type NodeChange, type EdgeChange,
 } from 'reactflow';
 import 'reactflow/dist/style.css';
-import { ArrowLeft, Save, Mail, Clock, GitBranch, Cog, Trash2 } from 'lucide-react';
+import { ArrowLeft, Save, Mail, Clock, GitBranch, Cog, Trash2, MessageCircle, AlertTriangle } from 'lucide-react';
 import { nodeTypes } from '../components/automations/nodes/CustomNodes';
 import ActivityConfigModal from '../components/automations/ActivityConfigModal';
 import { ButtonSpinner, PageLoader } from '../components/ui/Spinner';
 import { useToastStore } from '../stores/toast.store';
 import api from '../api/client';
+import { listChannels } from '../components/lists/channels';
 
 interface Activity {
   id: string;
@@ -30,13 +31,14 @@ interface Activity {
 
 const PALETTE_ITEMS = [
   { type: 'email', label: 'Send Email', icon: Mail, color: 'text-blue-600', bg: 'bg-blue-50 dark:bg-blue-900/30', trigger: 'activity_completed', activityType: 'email' },
+  { type: 'whatsapp', label: 'Send WhatsApp', icon: MessageCircle, color: 'text-green-700', bg: 'bg-green-50 dark:bg-green-900/30', trigger: 'activity_completed', activityType: 'whatsapp' },
   { type: 'wait', label: 'Wait', icon: Clock, color: 'text-amber-600', bg: 'bg-amber-50 dark:bg-amber-900/30', trigger: 'activity_completed', activityType: 'wait' },
   { type: 'condition', label: 'Condition', icon: GitBranch, color: 'text-rose-600', bg: 'bg-rose-50 dark:bg-rose-900/30', trigger: 'activity_completed', activityType: 'condition' },
   { type: 'action', label: 'Action', icon: Cog, color: 'text-gray-600 dark:text-gray-400', bg: 'bg-gray-50 dark:bg-gray-800', trigger: 'activity_completed', activityType: 'action' },
 ];
 
 const TYPE_MAP: Record<string, string> = {
-  email: 'email', sms: 'email', wait: 'wait', condition: 'condition', action: 'action',
+  email: 'email', sms: 'email', wait: 'wait', condition: 'condition', action: 'action', whatsapp: 'whatsapp',
 };
 
 function parseJsonField(val: unknown): unknown {
@@ -95,7 +97,7 @@ export default function AutomationEditorPage() {
   const [sender, setSender] = useState({ email_from: '', reply_to: '' });
   const savedSender = useRef({ email_from: '', reply_to: '' });
   const [audience, setAudience] = useState({ list_id: '', segment_id: '' });
-  const [audienceOptions, setAudienceOptions] = useState<{ lists: { id: string; name: string }[]; segments: { id: string; name: string }[] }>({ lists: [], segments: [] });
+  const [audienceOptions, setAudienceOptions] = useState<{ lists: { id: string; name: string; channels?: unknown }[]; segments: { id: string; name: string }[] }>({ lists: [], segments: [] });
   const [nodes, setNodes, onNodesChange] = useNodesState([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
   const [loading, setLoading] = useState(true);
@@ -348,6 +350,17 @@ export default function AutomationEditorPage() {
             <p className="text-xs text-gray-400 dark:text-gray-500">
               {audience.list_id || audience.segment_id ? 'Matching contacts join within about 5 minutes of starting.' : 'Choose a list, a segment or both before starting.'}
             </p>
+            {(() => {
+              const list = audienceOptions.lists.find((l) => l.id === audience.list_id);
+              const hasWa = nodes.some((n) => n.type === 'whatsapp');
+              if (!list || !hasWa || listChannels(list).includes('whatsapp')) return null;
+              return (
+                <p className="flex gap-1 text-xs text-amber-700 dark:text-amber-400">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                  This list isn't marked for WhatsApp. WhatsApp steps only reach members with a mobile number and WhatsApp consent.
+                </p>
+              );
+            })()}
           </div>          <div className="pt-3 border-t dark:border-gray-700 space-y-2">
             <h3 className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">Sender</h3>
             <input type="email" placeholder="From email" value={sender.email_from}

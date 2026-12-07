@@ -690,7 +690,7 @@ export default function ContactProfilePage() {
               </div>
             ) : (
               <div className="space-y-3">
-                {['email_marketing', 'whatsapp_marketing', 'data_processing', 'third_party_sharing'].map((type) => {
+                {['email_marketing', 'whatsapp_marketing', 'voice_marketing', 'data_processing', 'third_party_sharing'].map((type) => {
                   const record = consent.find((c) => c.consent_type === type);
                   const status = record?.status || 'none';
                   const label = type.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase());
