@@ -4,7 +4,7 @@ import { whatsappAiQueue } from '../../config/queue.js';
 import { safeQueueAdd } from '../../shared/utils/queue-helper.js';
 import { parseMetaWebhook, type InboundEvent } from './whatsapp-webhook-parser.js';
 import { createNotification } from '../notifications/notification.service.js';
-import { decryptCredentials, maybeCompleteCampaign, pauseAccount, upsertConversation } from './whatsapp.shared.js';
+import { decryptCredentials, markWhatsAppExists, maybeCompleteCampaign, pauseAccount, upsertConversation } from './whatsapp.shared.js';
 import { DEFAULT_STOP_KEYWORDS, isStopMessage, shouldAdvanceStatus, wantsHuman, DEFAULT_HANDOFF_KEYWORDS } from './whatsapp.utils.js';
 
 export type { InboundEvent } from './whatsapp-webhook-parser.js';
@@ -79,6 +79,8 @@ async function handleMessage(event: Extract<InboundEvent, { kind: 'message' }>) 
     status: conversation.status === 'closed' ? 'open' : conversation.status,
     updated_at: new Date(),
   });
+  // They wrote to us, so the number is on WhatsApp
+  await markWhatsAppExists(account.org_id, [event.from], true);
 
   const aiSettings = typeof account.ai_settings === 'string' ? JSON.parse(account.ai_settings) : (account.ai_settings || {});
   const stopKeywords: string[] = aiSettings.stop_keywords?.length ? aiSettings.stop_keywords : DEFAULT_STOP_KEYWORDS;
@@ -209,6 +211,9 @@ async function handleStatus(event: Extract<InboundEvent, { kind: 'status' }>) {
     updates.error = event.error || 'Delivery failed';
   }
   await db('whatsapp_messages').where('id', message.id).update(updates);
+  if ((event.status === 'delivered' || event.status === 'read') && !message.delivered_at) {
+    await markWhatsAppExists(message.org_id, [message.phone_e164], true);
+  }
 
   if (message.campaign_id) {
     const inc: Record<string, number> = {};

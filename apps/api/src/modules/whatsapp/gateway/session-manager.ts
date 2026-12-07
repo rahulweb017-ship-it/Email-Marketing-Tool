@@ -7,7 +7,7 @@ import { db } from '../../../config/database.js';
 import { redis } from '../../../config/redis.js';
 import { whatsappInboundQueue } from '../../../config/queue.js';
 import { e164ToWaId, waIdToE164 } from '../../../shared/utils/phone.js';
-import { pauseAccount } from '../whatsapp.shared.js';
+import { NOT_ON_WHATSAPP, pauseAccount } from '../whatsapp.shared.js';
 import type { OutboundMessage, SendResult, WhatsAppSender } from '../providers/types.js';
 import { WhatsAppApiError } from '../providers/types.js';
 import { useDbAuthState } from './db-auth-state.js';
@@ -259,6 +259,19 @@ export class SessionManager {
     await redis.del(`wa:qr:${accountId}`);
   }
 
+  /**
+   * Which of these E.164 numbers have WhatsApp, in one lookup. Returns null when the number
+   * isn't connected or WhatsApp didn't answer, so callers never mark numbers on a failed lookup.
+   */
+  async checkNumbers(accountId: string, phones: string[]): Promise<{ valid: string[]; invalid: string[] } | null> {
+    const session = this.sessions.get(accountId);
+    if (!session?.open || !phones.length) return null;
+    const found = await session.sock.onWhatsApp(...phones.map(e164ToWaId));
+    if (!found) return null;
+    const valid = new Set(found.filter((r) => r.exists).map((r) => waIdToE164(r.jid)));
+    return { valid: phones.filter((p) => valid.has(p)), invalid: phones.filter((p) => !valid.has(p)) };
+  }
+
   getSender(accountId: string): WhatsAppSender | null {
     const session = this.sessions.get(accountId);
     if (!session?.open) return null;
@@ -269,7 +282,7 @@ export class SessionManager {
         const waId = e164ToWaId(message.to);
         // Only message numbers that are actually on WhatsApp — sending to non-users is a strong spam signal
         const [check] = (await sock.onWhatsApp(waId)) || [];
-        if (!check?.exists) throw new WhatsAppApiError('This number is not on WhatsApp', 404, undefined, true);
+        if (!check?.exists) throw new WhatsAppApiError(NOT_ON_WHATSAPP, 404, undefined, true);
         const jid = check.jid;
         let content: any;
         switch (message.type) {

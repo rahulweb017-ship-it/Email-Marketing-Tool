@@ -91,7 +91,9 @@ export default function WhatsAppDashboardPage() {
   }
 
   const o = overview!;
+  // Base is every message we tried to send, so failures show up as a drop instead of disappearing
   const funnel = [
+    { label: 'Tried to send', value: o.attempted ?? o.sent },
     { label: 'Sent', value: o.sent },
     { label: 'Delivered', value: o.delivered },
     { label: 'Read', value: o.read },
@@ -112,8 +114,8 @@ export default function WhatsAppDashboardPage() {
       )}
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <Kpi icon={Send} label="Messages sent" value={num(o.sent)} hint={o.queued ? `${num(o.queued)} waiting in queue` : undefined} tone="bg-green-100 text-green-600 dark:bg-green-900/30 dark:text-green-400" delay={0} />
-        <Kpi icon={CheckCheck} label="Delivered" value={pct(o.delivery_rate)} hint={`${num(o.delivered)} messages`} tone="bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400" delay={0.03} />
+        <Kpi icon={Send} label="Messages sent" value={num(o.sent)} hint={[o.failed ? `${num(o.failed)} failed` : '', o.queued ? `${num(o.queued)} waiting in queue` : ''].filter(Boolean).join(' · ') || undefined} tone="bg-green-100 text-green-600 dark:bg-green-900/30 dark:text-green-400" delay={0} />
+        <Kpi icon={CheckCheck} label="Delivered" value={pct(o.delivery_rate)} hint={`${num(o.delivered)} of ${num(o.attempted ?? o.sent)} messages`} tone="bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400" delay={0.03} />
         <Kpi icon={Eye} label="Read" value={pct(o.read_rate)} hint={`${num(o.read)} messages`} tone="bg-primary-100 text-primary-600 dark:bg-primary-900/30 dark:text-primary-400" delay={0.06} />
         <Kpi icon={MessageCircle} label="Messages received" value={num(o.received)} hint={`${num(o.conversations_with_replies)} people wrote in`} tone="bg-teal-100 text-teal-600 dark:bg-teal-900/30 dark:text-teal-400" delay={0.09} />
         <Kpi icon={Reply} label="Campaign reply rate" value={pct(o.campaign_reply_rate)} tone="bg-rose-100 text-rose-600 dark:bg-rose-900/30 dark:text-rose-400" delay={0.12} />
@@ -160,6 +162,28 @@ export default function WhatsAppDashboardPage() {
               );
             })}
           </div>
+          {o.failed > 0 && (
+            <div className="mt-5 pt-4 border-t border-gray-100 dark:border-gray-700">
+              <div className="flex justify-between text-xs font-medium text-red-700 dark:text-red-400 mb-2">
+                <span className="flex items-center gap-1"><AlertTriangle className="h-3.5 w-3.5" /> Why messages failed</span>
+                <span>{num(o.failed)} · {pct(o.failure_rate ?? 0)}</span>
+              </div>
+              <ul className="space-y-1">
+                {(o.failure_reasons || []).map((r) => (
+                  <li key={r.reason} className="flex justify-between gap-3 text-xs text-gray-600 dark:text-gray-400">
+                    <span className="min-w-0 truncate" title={r.reason}>{r.reason}</span>
+                    <span className="shrink-0">{num(r.count)}</span>
+                  </li>
+                ))}
+              </ul>
+              {(o.failure_reasons || []).some((r) => r.reason === 'This number is not on WhatsApp') && (
+                <p className="mt-2 text-[11px] text-gray-500 dark:text-gray-400">
+                  These numbers are now skipped in future campaigns. Use “Check numbers” in the campaign wizard to find them before sending.
+                </p>
+              )}
+            </div>
+          )}
+
           <div className="mt-6 pt-4 border-t border-gray-100 dark:border-gray-700">
             <div className="flex justify-between text-xs text-gray-600 dark:text-gray-400 mb-1">
               <span>Plan usage this month</span>

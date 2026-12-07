@@ -191,6 +191,18 @@ whatsappRouter.get('/campaigns/:id/audience', async (req, res, next) => {
   try { res.json(await campaigns.previewAudience(org(req), String(req.params.id))); } catch (err) { next(err); }
 });
 
+// Look up which audience numbers are on WhatsApp before sending (QR-linked numbers only)
+whatsappRouter.post('/campaigns/:id/check-numbers', async (req, res, next) => {
+  try { res.json(await campaigns.startNumberCheck(org(req), String(req.params.id))); } catch (err) { next(err); }
+});
+
+whatsappRouter.get('/campaigns/:id/check-numbers', async (req, res, next) => {
+  try {
+    await campaigns.getCampaign(org(req), String(req.params.id));
+    res.json(await campaigns.getNumberCheck(String(req.params.id)));
+  } catch (err) { next(err); }
+});
+
 whatsappRouter.post('/campaigns/:id/schedule', async (req, res, next) => {
   try {
     const input = scheduleCampaignSchema.parse(req.body);

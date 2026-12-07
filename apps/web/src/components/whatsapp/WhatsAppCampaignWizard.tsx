@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import clsx from 'clsx';
-import { Check, Sparkles, AlertTriangle, ShieldCheck, Send, Clock } from 'lucide-react';
+import { Check, Sparkles, AlertTriangle, ShieldCheck, Send, Clock, PhoneCall } from 'lucide-react';
 import Modal from '../ui/Modal';
 import { SelectInput, TextArea, TextInput, CheckboxInput } from '../ui/FormField';
 import AiComposeModal from './AiComposeModal';
@@ -10,8 +10,8 @@ import ListFormModal from '../lists/ListFormModal';
 import { useToastStore } from '../../stores/toast.store';
 import api from '../../api/client';
 import {
-  apiError, createWaCampaign, getWaAudience, listWaAccounts, listWaTemplates, previewWaMessage, scheduleWaCampaign,
-  testWaCampaign, updateWaCampaign, type CampaignBody, type WaAccount, type WaCampaign, type WaTemplate,
+  apiError, createWaCampaign, getWaAudience, getWaNumberCheck, startWaNumberCheck, listWaAccounts, listWaTemplates, previewWaMessage, scheduleWaCampaign,
+  testWaCampaign, updateWaCampaign, type CampaignBody, type WaNumberCheck, type WaAccount, type WaCampaign, type WaTemplate,
 } from '../../api/whatsapp';
 
 const STEPS = ['Number', 'Audience', 'Message', 'Review & send'];
@@ -37,6 +37,7 @@ export default function WhatsAppCampaignWizard({ open, campaign, onClose, onSave
   const [templates, setTemplates] = useState<WaTemplate[]>([]);
   const [savedId, setSavedId] = useState<string | null>(null);
   const [audience, setAudience] = useState<Awaited<ReturnType<typeof getWaAudience>> | null>(null);
+  const [numberCheck, setNumberCheck] = useState<WaNumberCheck | null>(null);
   const [preview, setPreview] = useState<string>('');
   const [aiOpen, setAiOpen] = useState(false);
   const [testPhones, setTestPhones] = useState('');
@@ -152,6 +153,26 @@ export default function WhatsAppCampaignWizard({ open, campaign, onClose, onSave
   const refreshAudience = async () => {
     if (!savedId) return;
     try { setAudience(await getWaAudience(savedId)); } catch { /* keep the old numbers */ }
+  };
+
+  // Number check: show the last result for this campaign, and poll while one is running
+  useEffect(() => { setNumberCheck(audience?.number_check ?? null); }, [audience]);
+  const checking = numberCheck?.state === 'queued' || numberCheck?.state === 'running';
+  useEffect(() => {
+    if (!checking || !savedId) return;
+    const t = setInterval(async () => {
+      try {
+        const p = await getWaNumberCheck(savedId);
+        setNumberCheck(p);
+        if (p && (p.state === 'done' || p.state === 'error')) refreshAudience();
+      } catch { /* try again next tick */ }
+    }, 3000);
+    return () => clearInterval(t);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checking, savedId]);
+  const checkNumbers = async () => {
+    if (!savedId) return;
+    try { setNumberCheck(await startWaNumberCheck(savedId)); } catch (err) { addToast(apiError(err, 'Could not start the check'), 'error'); }
   };
 
   const setVar = (n: string, value: string) => setForm((f) => ({ ...f, variable_mapping: { ...(f.variable_mapping || {}), [n]: value } }));
@@ -351,6 +372,7 @@ export default function WhatsAppCampaignWizard({ open, campaign, onClose, onSave
                     {audience.skipped_reasons.no_consent > 0 && <li>{audience.skipped_reasons.no_consent.toLocaleString('en-IN')} no WhatsApp consent</li>}
                     {audience.skipped_reasons.no_phone > 0 && <li>{audience.skipped_reasons.no_phone.toLocaleString('en-IN')} no valid mobile</li>}
                     {audience.skipped_reasons.opted_out > 0 && <li>{audience.skipped_reasons.opted_out.toLocaleString('en-IN')} opted out / blocked</li>}
+                    {(audience.skipped_reasons.not_on_whatsapp ?? 0) > 0 && <li>{audience.skipped_reasons.not_on_whatsapp!.toLocaleString('en-IN')} not on WhatsApp</li>}
                     {audience.skipped_reasons.duplicate_phone > 0 && <li>{audience.skipped_reasons.duplicate_phone.toLocaleString('en-IN')} share a number</li>}
                   </ul>
                 )}
@@ -377,6 +399,46 @@ export default function WhatsAppCampaignWizard({ open, campaign, onClose, onSave
                 className="flex items-center gap-1.5 px-3 py-1.5 text-sm bg-green-600 text-white rounded-lg whitespace-nowrap">
                 <ShieldCheck className="h-4 w-4" /> Record consent
               </button>
+            </div>
+          )}
+
+          {audience && ((audience.unchecked ?? 0) > 0 || numberCheck) && (
+            <div className="p-3 rounded-lg border border-gray-200 dark:border-gray-700 text-sm space-y-2">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-gray-700 dark:text-gray-300">
+                  {checking
+                    ? `Checking numbers… ${numberCheck!.checked.toLocaleString('en-IN')} of ${numberCheck!.total.toLocaleString('en-IN')}`
+                    : (audience.unchecked ?? 0) > 0
+                      ? `${audience.unchecked!.toLocaleString('en-IN')} number${audience.unchecked === 1 ? '' : 's'} not checked yet. Find the ones without WhatsApp before sending, so they don't count as failures.`
+                      : 'Every number in this audience has been checked.'}
+                </span>
+                {audience.can_check_numbers && (audience.unchecked ?? 0) > 0 && (
+                  <button onClick={checkNumbers} disabled={checking}
+                    className="flex items-center gap-1.5 px-3 py-1.5 text-sm border border-green-600 text-green-700 dark:text-green-400 rounded-lg whitespace-nowrap disabled:opacity-50">
+                    <PhoneCall className="h-4 w-4" /> {checking ? 'Checking…' : 'Check numbers'}
+                  </button>
+                )}
+              </div>
+              {checking && numberCheck!.total > 0 && (
+                <div className="h-1.5 bg-gray-100 dark:bg-gray-700 rounded-full overflow-hidden">
+                  <div className="h-full bg-green-500 rounded-full transition-all" style={{ width: `${(numberCheck!.checked / numberCheck!.total) * 100}%` }} />
+                </div>
+              )}
+              {numberCheck?.state === 'done' && (
+                <p className="text-xs text-gray-600 dark:text-gray-400">
+                  Checked {numberCheck.checked.toLocaleString('en-IN')}: {numberCheck.valid.toLocaleString('en-IN')} on WhatsApp, {numberCheck.invalid.toLocaleString('en-IN')} not (these are skipped).
+                  {numberCheck.message ? ` ${numberCheck.message}` : ''}
+                </p>
+              )}
+              {numberCheck?.state === 'error' && <p className="text-xs text-red-600 dark:text-red-400">{numberCheck.message}</p>}
+              {!audience.can_check_numbers && (audience.unchecked ?? 0) > 0 && (
+                <p className="text-xs text-gray-500 dark:text-gray-400">
+                  Checking needs a connected QR-linked number. Otherwise numbers without WhatsApp are found when a message fails, and skipped after that.
+                </p>
+              )}
+              {audience.can_check_numbers && !checking && (audience.unchecked ?? 0) > 0 && (
+                <p className="text-xs text-gray-500 dark:text-gray-400">Checks run slowly (about 300 numbers a minute, up to 2,000 a day) to keep your number safe.</p>
+              )}
             </div>
           )}
 

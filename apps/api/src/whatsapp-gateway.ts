@@ -6,6 +6,7 @@ import { db } from './config/database.js';
 import { redis } from './config/redis.js';
 import { SessionManager } from './modules/whatsapp/gateway/session-manager.js';
 import { Dispatcher } from './modules/whatsapp/gateway/dispatcher.js';
+import { startNumberCheck } from './modules/whatsapp/gateway/number-check.js';
 
 const LOCK_KEY = 'wa:gateway:lock';
 const LOCK_TTL_S = 30;
@@ -39,6 +40,7 @@ async function main() {
   const commands = new Worker('whatsapp-session', async (job) => {
     if (job.name === 'connect') return sessions.connect(job.data.account_id);
     if (job.name === 'logout') return sessions.logout(job.data.account_id, !!job.data.deleting);
+    if (job.name === 'check-numbers') return startNumberCheck(sessions, job.data);
   }, { connection: redis, concurrency: 1 });
   commands.on('failed', (job, err) => console.error(`[wa-gateway] ${job?.name} ${job?.data?.account_id} failed: ${err.message}`));
 

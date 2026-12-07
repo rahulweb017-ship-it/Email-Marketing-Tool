@@ -129,6 +129,9 @@ export interface WaOverview {
   delivered: number;
   read: number;
   failed: number;
+  attempted: number;
+  failure_rate: number;
+  failure_reasons: { reason: string; count: number }[];
   queued: number;
   received: number;
   conversations_with_replies: number;
@@ -234,9 +237,19 @@ export const deleteWaCampaign = (id: string) => api.delete(`/whatsapp/campaigns/
 export const getWaAudience = (id: string) =>
   api.get<{
     list_members: number; eligible: number; skipped: number; daily_cap: number; remaining_today: number; estimated_days: number;
-    skipped_reasons?: { no_phone: number; opted_out: number; no_consent: number; duplicate_phone: number };
+    skipped_reasons?: { no_phone: number; opted_out: number; no_consent: number; not_on_whatsapp?: number; duplicate_phone: number };
     require_consent?: boolean;
+    unchecked?: number;
+    can_check_numbers?: boolean;
+    number_check?: WaNumberCheck | null;
   }>(`/whatsapp/campaigns/${id}/audience`).then((r) => r.data);
+
+export interface WaNumberCheck {
+  state: 'queued' | 'running' | 'done' | 'error';
+  total: number; checked: number; valid: number; invalid: number; message?: string;
+}
+export const startWaNumberCheck = (id: string) => api.post<WaNumberCheck>(`/whatsapp/campaigns/${id}/check-numbers`).then((r) => r.data);
+export const getWaNumberCheck = (id: string) => api.get<WaNumberCheck | null>(`/whatsapp/campaigns/${id}/check-numbers`).then((r) => r.data);
 export const scheduleWaCampaign = (id: string, schedule_at?: string) => api.post<WaCampaign>(`/whatsapp/campaigns/${id}/schedule`, { schedule_at }).then((r) => r.data);
 export const pauseWaCampaign = (id: string) => api.post<WaCampaign>(`/whatsapp/campaigns/${id}/pause`).then((r) => r.data);
 export const resumeWaCampaign = (id: string) => api.post<WaCampaign>(`/whatsapp/campaigns/${id}/resume`).then((r) => r.data);

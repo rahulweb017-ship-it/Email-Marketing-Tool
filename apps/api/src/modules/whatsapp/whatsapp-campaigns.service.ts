@@ -1,6 +1,6 @@
 import { db } from '../../config/database.js';
 import { redis } from '../../config/redis.js';
-import { whatsappCampaignQueue } from '../../config/queue.js';
+import { whatsappCampaignQueue, whatsappSessionQueue } from '../../config/queue.js';
 import { AppError } from '../../shared/middleware/error-handler.js';
 import { safeQueueAdd } from '../../shared/utils/queue-helper.js';
 import { toE164 } from '../../shared/utils/phone.js';
@@ -99,7 +99,7 @@ export async function deleteCampaign(orgId: string, campaignId: string) {
 }
 
 /** Recipients a campaign would reach: list members with a valid mobile, not opted out / blacklisted, optionally consented. */
-function audienceQuery(orgId: string, campaignId: string, requireConsent: boolean) {
+function audienceBeforeWhatsAppCheck(orgId: string, campaignId: string, requireConsent: boolean) {
   const q = db('contacts as ct')
     .join('subscriptions as s', 's.contact_id', 'ct.id')
     .join('whatsapp_campaign_lists as cl', 'cl.list_id', 's.list_id')
@@ -118,6 +118,11 @@ function audienceQuery(orgId: string, campaignId: string, requireConsent: boolea
   return q;
 }
 
+/** The reachable audience: the above minus numbers we already know have no WhatsApp. */
+function audienceQuery(orgId: string, campaignId: string, requireConsent: boolean) {
+  return audienceBeforeWhatsAppCheck(orgId, campaignId, requireConsent).whereRaw('ct.whatsapp_exists IS NOT FALSE');
+}
+
 /** Audience size preview for the wizard, plus how long a QR number would take at its daily cap. */
 export async function previewAudience(orgId: string, campaignId: string) {
   const campaign = await getCampaign(orgId, campaignId);
@@ -127,6 +132,10 @@ export async function previewAudience(orgId: string, campaignId: string) {
     .where({ 'cl.campaign_id': campaignId, 'ct.org_id': orgId, 's.opt_out': false })
     .countDistinct('ct.id as total');
   const [{ eligible }] = await audienceQuery(orgId, campaignId, campaign.require_consent).countDistinct('ct.phone_e164 as eligible');
+  const [{ not_on_whatsapp }] = await audienceBeforeWhatsAppCheck(orgId, campaignId, campaign.require_consent)
+    .where('ct.whatsapp_exists', false).countDistinct('ct.id as not_on_whatsapp');
+  const [{ unchecked }] = await audienceQuery(orgId, campaignId, campaign.require_consent)
+    .whereNull('ct.whatsapp_exists').countDistinct('ct.phone_e164 as unchecked');
   const account = await getAccountRow(orgId, campaign.account_id);
   const cap = dailyCap(account);
   const remainingToday = Math.max(0, cap - await getSentToday(account.id));
@@ -136,20 +145,77 @@ export async function previewAudience(orgId: string, campaignId: string) {
     consentType: 'whatsapp_marketing', requireConsent: !!campaign.require_consent,
   });
   const skipped = Number(total) - eligibleCount;
+  const notOnWhatsApp = Number(not_on_whatsapp);
   return {
     list_members: Number(total),
     eligible: eligibleCount,
     skipped,
     skipped_reasons: {
       ...reasons,
+      not_on_whatsapp: notOnWhatsApp,
       // Contacts that share a phone number with another list member get one message
-      duplicate_phone: Math.max(0, skipped - reasons.no_phone - reasons.opted_out - reasons.no_consent),
+      duplicate_phone: Math.max(0, skipped - reasons.no_phone - reasons.opted_out - reasons.no_consent - notOnWhatsApp),
     },
+    // Numbers nobody has checked yet; a QR-linked number can look them up before sending
+    unchecked: Number(unchecked),
+    can_check_numbers: account.provider === 'web_qr' && account.status === 'connected',
+    number_check: await getNumberCheck(campaignId),
     require_consent: !!campaign.require_consent,
     daily_cap: cap,
     remaining_today: remainingToday,
     estimated_days: eligibleCount <= remainingToday ? 1 : 1 + Math.ceil((eligibleCount - remainingToday) / Math.max(cap, 1)),
   };
+}
+
+// ── "Is this number on WhatsApp?" lookup before sending (QR-linked numbers only) ──
+const CHECK_KEY = (campaignId: string) => `wa:check:${campaignId}`;
+/** Most numbers one check looks up; the gateway also caps lookups per number per day. */
+export const NUMBER_CHECK_MAX = 1000;
+
+export interface NumberCheckProgress {
+  state: 'queued' | 'running' | 'done' | 'error';
+  total: number; checked: number; valid: number; invalid: number; message?: string;
+  updated_at?: number;
+}
+
+export async function getNumberCheck(campaignId: string): Promise<NumberCheckProgress | null> {
+  const raw = await redis.get(CHECK_KEY(campaignId));
+  return raw ? JSON.parse(raw) : null;
+}
+
+export async function setNumberCheck(campaignId: string, progress: NumberCheckProgress) {
+  await redis.set(CHECK_KEY(campaignId), JSON.stringify({ ...progress, updated_at: Date.now() }), 'EX', 86_400);
+}
+
+/** Unchecked numbers in a campaign's audience, for the gateway to look up. */
+export async function uncheckedNumbers(orgId: string, campaignId: string, limit = NUMBER_CHECK_MAX): Promise<string[]> {
+  const campaign = await db('whatsapp_campaigns').where({ id: campaignId, org_id: orgId }).first();
+  if (!campaign) return [];
+  const rows = await audienceQuery(orgId, campaignId, campaign.require_consent)
+    .whereNull('ct.whatsapp_exists').distinct('ct.phone_e164').limit(limit);
+  return rows.map((r: { phone_e164: string }) => r.phone_e164);
+}
+
+export async function startNumberCheck(orgId: string, campaignId: string) {
+  const campaign = await getCampaign(orgId, campaignId);
+  if (campaign.account_provider !== 'web_qr') {
+    throw new AppError(400, 'Number checks need a QR-linked number. Meta numbers find out when a message fails.');
+  }
+  if (campaign.account_status !== 'connected') throw new AppError(400, 'Connect the WhatsApp number first');
+  const current = await getNumberCheck(campaignId);
+  // A check that hasn't moved for 2 minutes died with the gateway; let it start again
+  const live = current && (current.state === 'queued' || current.state === 'running')
+    && Date.now() - (current.updated_at || 0) < 120_000;
+  if (live) return current;
+  const progress: NumberCheckProgress = { state: 'queued', total: 0, checked: 0, valid: 0, invalid: 0 };
+  await setNumberCheck(campaignId, progress);
+  const queued = await safeQueueAdd(whatsappSessionQueue, 'check-numbers', { org_id: orgId, campaign_id: campaignId, account_id: campaign.account_id },
+    { jobId: `check-${campaignId}-${Date.now()}`, removeOnComplete: 100, removeOnFail: 100, attempts: 1 });
+  if (!queued) {
+    await redis.del(CHECK_KEY(campaignId));
+    throw new AppError(503, 'Could not start the check. Try again in a minute.');
+  }
+  return progress;
 }
 
 export async function scheduleCampaign(orgId: string, campaignId: string, scheduleAt?: string) {

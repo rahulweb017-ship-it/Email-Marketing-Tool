@@ -23,6 +23,15 @@ export async function getAccountRow(orgId: string, accountId: string) {
   return account;
 }
 
+/** Remember whether these numbers have WhatsApp, for every contact in the org that uses them. */
+export async function markWhatsAppExists(orgId: string, phones: string[], exists: boolean) {
+  if (!phones.length) return;
+  await db('contacts').where('org_id', orgId).whereIn('phone_e164', phones)
+    .update({ whatsapp_exists: exists, whatsapp_checked_at: new Date() });
+}
+
+export const NOT_ON_WHATSAPP = 'This number is not on WhatsApp';
+
 export function encryptCredentials(creds: MetaCredentials): string {
   return encryptString(JSON.stringify(creds), CREDENTIALS_SALT);
 }

@@ -4,7 +4,7 @@ import { redis } from '../../../config/redis.js';
 import { getOrgLimits, getWhatsAppUsage, incrementWhatsAppCounter } from '../../usage/usage.service.js';
 import type { OutboundMessage, WhatsAppSender } from '../providers/types.js';
 import { WhatsAppApiError } from '../providers/types.js';
-import { getSentToday, incrementSentToday, maybeCompleteCampaign, metaProviderFor, pauseAccount } from '../whatsapp.shared.js';
+import { NOT_ON_WHATSAPP, getSentToday, incrementSentToday, markWhatsAppExists, maybeCompleteCampaign, metaProviderFor, pauseAccount } from '../whatsapp.shared.js';
 import { DEFAULT_QUIET_HOURS, dailyCap, isQuietTime, nextDelayMs, type QuietHours } from '../whatsapp.utils.js';
 import type { SessionManager } from './session-manager.js';
 
@@ -12,6 +12,8 @@ const TICK_MS = 1000;
 const META_BATCH_PER_TICK = 10;
 const MAX_CONSECUTIVE_FAILURES = 5;
 const MAX_TRANSIENT_RETRIES = 3;
+/** Nothing was sent to a number that isn't on WhatsApp, so the next message needn't wait the full gap. */
+const NOT_ON_WHATSAPP_DELAY_MS = 3000;
 /** Replies to a customer (inbox, AI, STOP confirmation) are not counted against the daily bulk cap. */
 const CONVERSATIONAL = ['user', 'ai', 'system'];
 
@@ -65,8 +67,8 @@ export class Dispatcher {
     for (let i = 0; i < batch && !this.stopped; i++) {
       const message = await this.claim(account.id, bulkBlocked);
       if (!message) return;
-      await this.deliver(account, sender, message);
-      const delay = nextDelayMs(account);
+      const outcome = await this.deliver(account, sender, message);
+      const delay = outcome === 'not_on_whatsapp' ? NOT_ON_WHATSAPP_DELAY_MS : nextDelayMs(account);
       await redis.set(nextKey, String(Date.now() + delay), 'PX', Math.max(delay, 1000) + 60_000);
       if (account.provider === 'meta_cloud' && i < batch - 1) await new Promise((r) => setTimeout(r, delay));
       if (account.provider !== 'meta_cloud') return;
@@ -92,7 +94,7 @@ export class Dispatcher {
     return result.rows[0] || null;
   }
 
-  private async deliver(account: any, sender: WhatsAppSender, message: any) {
+  private async deliver(account: any, sender: WhatsAppSender, message: any): Promise<'sent' | 'not_on_whatsapp' | 'other'> {
     // Last-moment checks: plan limit and opt-out may have changed since the message was queued
     const limits = await getOrgLimits(account.org_id);
     if (await getWhatsAppUsage(account.org_id) >= limits.max_whatsapp_messages_per_month) {
@@ -100,13 +102,13 @@ export class Dispatcher {
       if (message.campaign_id) {
         await db('whatsapp_campaigns').where('id', message.campaign_id).update({ state: 'paused', failure_reason: 'Monthly WhatsApp limit reached', updated_at: new Date() });
       }
-      return;
+      return 'other';
     }
     if (message.sent_by !== 'system' && message.contact_id) {
       const contact = await db('contacts').where('id', message.contact_id).select('whatsapp_opt_out').first();
       if (contact?.whatsapp_opt_out) {
         await this.finish(message, 'skipped', { error: 'Recipient opted out' });
-        return;
+        return 'other';
       }
     }
 
@@ -126,6 +128,9 @@ export class Dispatcher {
       await incrementWhatsAppCounter(account.org_id, 1);
       if (!CONVERSATIONAL.includes(message.sent_by)) await incrementSentToday(account.id);
       await redis.del(`wa:fail:${account.id}`);
+      // A QR send looks the number up first, so success proves it has WhatsApp (Meta proves it on delivery)
+      if (sender.provider === 'web_qr') await markWhatsAppExists(account.org_id, [message.phone_e164], true);
+      return 'sent';
     } catch (err: any) {
       const apiErr = err instanceof WhatsAppApiError ? err : new WhatsAppApiError(err?.message || 'Send failed', 500);
       const retryKey = `wa:retry:${message.id}`;
@@ -136,11 +141,15 @@ export class Dispatcher {
           await db('whatsapp_messages').where('id', message.id).update({
             status: 'queued', scheduled_for: new Date(Date.now() + 60_000 * tries), error: apiErr.message, updated_at: new Date(),
           });
-          return;
+          return 'other';
         }
       }
       await this.finish(message, 'failed', { error: apiErr.message });
       // "Not on WhatsApp" is a bad number, not a sign the account is in trouble
+      if (apiErr.message === NOT_ON_WHATSAPP) {
+        await markWhatsAppExists(account.org_id, [message.phone_e164], false);
+        return 'not_on_whatsapp';
+      }
       const countsAsFailure = !(apiErr.permanent && apiErr.statusCode === 404);
       const fails = countsAsFailure ? await redis.incr(`wa:fail:${account.id}`) : 0;
       await redis.expire(`wa:fail:${account.id}`, 3600);
@@ -150,6 +159,7 @@ export class Dispatcher {
         await redis.del(`wa:fail:${account.id}`);
         await pauseAccount(account.id, `${fails} messages in a row failed to send (last error: ${apiErr.message}).`);
       }
+      return 'other';
     }
   }
 

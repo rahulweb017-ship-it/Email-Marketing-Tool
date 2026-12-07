@@ -44,8 +44,20 @@ export async function getOverview(orgId: string, days = 30) {
   const [{ campaigns_replied }] = await db('whatsapp_campaigns').where('org_id', orgId).where('created_at', '>=', from)
     .sum('stat_replied as campaigns_replied');
 
+  // Why outbound messages failed, most common first
+  const failureReasons = await db('whatsapp_messages')
+    .where({ org_id: orgId, direction: 'out', status: 'failed' })
+    .where('created_at', '>=', from)
+    .select(db.raw(`COALESCE(error, 'Unknown error') AS reason`))
+    .count('id as count')
+    .groupByRaw(`COALESCE(error, 'Unknown error')`)
+    .orderBy('count', 'desc')
+    .limit(5);
+
   const n = (v: unknown) => Number(v || 0);
   const sent = n(out?.sent);
+  // Everything that was tried: delivery rate counts failures, so "100% delivered" means it
+  const attempted = sent + n(out?.failed);
   const limits = await getOrgLimits(orgId);
   return {
     days,
@@ -53,12 +65,15 @@ export async function getOverview(orgId: string, days = 30) {
     delivered: n(out?.delivered),
     read: n(out?.read),
     failed: n(out?.failed),
+    attempted,
+    failure_rate: attempted ? n(out?.failed) / attempted : 0,
+    failure_reasons: failureReasons.map((r: any) => ({ reason: String(r.reason), count: n(r.count) })),
     queued: n(out?.queued),
     received: n(inbound?.received),
     conversations_with_replies: n(inbound?.conversations_with_replies),
     ai_replies: n(out?.ai_replies),
     opted_out: n(opted_out),
-    delivery_rate: sent ? n(out?.delivered) / sent : 0,
+    delivery_rate: attempted ? n(out?.delivered) / attempted : 0,
     read_rate: sent ? n(out?.read) / sent : 0,
     campaign_reply_rate: n(campaigns_reached) ? n(campaigns_replied) / n(campaigns_reached) : 0,
     open_conversations: n(conv?.open),
