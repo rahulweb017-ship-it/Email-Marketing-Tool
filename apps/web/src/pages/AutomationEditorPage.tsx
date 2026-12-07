@@ -272,22 +272,33 @@ export default function AutomationEditorPage() {
     }
   };
 
+  // Persist where a node was dropped, so the canvas reloads exactly as the user left it
+  // (adding/deleting/configuring a step reloads the flow from the server).
+  const onNodeDragStop = useCallback((_event: React.MouseEvent, _node: Node, dragged: Node[]) => {
+    for (const n of dragged) {
+      api.patch(`/automations/activities/${n.id}`, {
+        position_x: Math.round(n.position.x),
+        position_y: Math.round(n.position.y),
+      }).catch(() => addToast('Could not save the node position', 'error'));
+    }
+  }, [addToast]);
+
   const handleSave = async () => {
     if (!id) return;
     setSaving(true);
     try {
-      for (const node of nodes) {
+      const results = await Promise.allSettled(nodes.map((node) => {
         const edge = edges.find((e) => e.target === node.id);
-        await api.patch(`/automations/activities/${node.id}`, {
+        return api.patch(`/automations/activities/${node.id}`, {
           position_x: Math.round(node.position.x),
           position_y: Math.round(node.position.y),
           parent_id: edge?.source || null,
           parent_handle: edge?.sourceHandle || null,
         });
-      }
-      addToast('Workflow saved', 'success');
-    } catch {
-      addToast('Failed to save workflow', 'error');
+      }));
+      const failed = results.filter((r) => r.status === 'rejected').length;
+      if (failed) addToast(`Failed to save ${failed} step${failed > 1 ? 's' : ''}`, 'error');
+      else addToast('Workflow saved', 'success');
     } finally {
       setSaving(false);
     }
@@ -385,6 +396,7 @@ export default function AutomationEditorPage() {
             onEdgesChange={handleEdgesChange}
             onConnect={onConnect}
             onNodeDoubleClick={onNodeDoubleClick}
+            onNodeDragStop={onNodeDragStop}
             nodeTypes={memoizedNodeTypes}
             fitView
             fitViewOptions={{ padding: 0.2 }}
