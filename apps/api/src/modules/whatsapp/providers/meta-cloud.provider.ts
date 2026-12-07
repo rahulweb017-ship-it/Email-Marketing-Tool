@@ -41,6 +41,24 @@ export class MetaCloudProvider implements WhatsAppSender {
       type: message.type,
     };
 
+    if (message.buttons?.length && message.type !== 'template') {
+      // Reply buttons: an interactive message, with any attachment as its header
+      const header = message.media && ['image', 'video', 'document'].includes(message.type)
+        ? { type: message.type, [message.type]: { link: message.media.url, ...(message.type === 'document' ? { filename: message.media.filename } : {}) } }
+        : undefined;
+      payload.type = 'interactive';
+      payload.interactive = {
+        type: 'button',
+        ...(header ? { header } : {}),
+        body: { text: message.body || ' ' },
+        action: { buttons: message.buttons.slice(0, 3).map((title, i) => ({ type: 'reply', reply: { id: `b${i + 1}`, title } })) },
+      };
+      const sent = await this.request<{ messages: Array<{ id: string }> }>('POST', `${this.creds.phone_number_id}/messages`, payload);
+      const sentId = sent.messages?.[0]?.id;
+      if (!sentId) throw new WhatsAppApiError('Meta did not return a message id', 502);
+      return { providerMessageId: sentId };
+    }
+
     switch (message.type) {
       case 'text':
         payload.text = { body: message.body || '', preview_url: true };

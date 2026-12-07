@@ -8,6 +8,7 @@ import { redis } from '../../../config/redis.js';
 import { whatsappInboundQueue } from '../../../config/queue.js';
 import { e164ToWaId, waIdToE164 } from '../../../shared/utils/phone.js';
 import { NOT_ON_WHATSAPP, pauseAccount } from '../whatsapp.shared.js';
+import { appendButtonOptions } from '../whatsapp.utils.js';
 import type { OutboundMessage, SendResult, WhatsAppSender } from '../providers/types.js';
 import { WhatsAppApiError } from '../providers/types.js';
 import { useDbAuthState } from './db-auth-state.js';
@@ -284,19 +285,21 @@ export class SessionManager {
         const [check] = (await sock.onWhatsApp(waId)) || [];
         if (!check?.exists) throw new WhatsAppApiError(NOT_ON_WHATSAPP, 404, undefined, true);
         const jid = check.jid;
+        // WhatsApp Web can't send real buttons, so options become a numbered list in the text
+        const text = message.buttons?.length ? appendButtonOptions(message.body, message.buttons) : (message.body || '');
         let content: any;
         switch (message.type) {
-          case 'image': content = { image: { url: message.media!.url }, caption: message.body || undefined }; break;
-          case 'video': content = { video: { url: message.media!.url }, caption: message.body || undefined }; break;
+          case 'image': content = { image: { url: message.media!.url }, caption: text || undefined }; break;
+          case 'video': content = { video: { url: message.media!.url }, caption: text || undefined }; break;
           case 'document':
             content = {
               document: { url: message.media!.url },
               fileName: message.media!.filename || 'document',
               mimetype: message.media!.mime || 'application/pdf',
-              caption: message.body || undefined,
+              caption: text || undefined,
             };
             break;
-          default: content = { text: message.body || '' };
+          default: content = { text };
         }
         try {
           const sent = await sock.sendMessage(jid, content);

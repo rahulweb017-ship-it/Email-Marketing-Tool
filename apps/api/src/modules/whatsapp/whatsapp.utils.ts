@@ -169,6 +169,8 @@ export interface WhatsAppStepConfig {
   variable_mapping?: Record<string, string>;
   /** Only message contacts with a granted whatsapp_marketing consent record (default true). */
   require_consent?: boolean;
+  /** Up to 3 reply buttons (QR numbers; Meta numbers use the template's own quick-reply buttons). */
+  buttons?: string[];
 }
 
 /**
@@ -182,6 +184,8 @@ export function whatsappStepConfigError(
 ): string | null {
   if (!config.account_id) return 'Pick the WhatsApp number to send from';
   if (!config.template_id && !config.body?.trim() && !config.media?.url) return 'Add a message or pick a template';
+  const buttonError = buttonsError(config.buttons);
+  if (buttonError) return buttonError;
   if (account?.provider === 'meta_cloud') {
     // Automation messages go out whenever the step fires, usually outside Meta's 24h window
     if (!config.template_id || !template || template.source !== 'meta') {
@@ -192,4 +196,70 @@ export function whatsappStepConfigError(
     return `The template is ${template.status}, not APPROVED`;
   }
   return null;
+}
+
+// ── Reply buttons ──
+
+export const MAX_BUTTONS = 3;
+/** Meta's limit for a reply button title. */
+export const MAX_BUTTON_LENGTH = 20;
+
+/** Trimmed, non-empty, de-duplicated (case-insensitive) button titles. */
+export function normalizeButtons(buttons: unknown): string[] {
+  if (!Array.isArray(buttons)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const b of buttons) {
+    const title = String(b ?? '').trim();
+    if (!title || seen.has(title.toLowerCase())) continue;
+    seen.add(title.toLowerCase());
+    out.push(title);
+  }
+  return out;
+}
+
+export function buttonsError(buttons: unknown): string | null {
+  const list = normalizeButtons(buttons);
+  if (list.length > MAX_BUTTONS) return `Use at most ${MAX_BUTTONS} buttons`;
+  const long = list.find((b) => b.length > MAX_BUTTON_LENGTH);
+  if (long) return `Button "${long}" is longer than ${MAX_BUTTON_LENGTH} characters`;
+  return null;
+}
+
+/**
+ * QR-linked numbers can't send real buttons (WhatsApp Web doesn't deliver them reliably),
+ * so the options go in the text as a numbered list the customer answers by number or by name.
+ */
+export function appendButtonOptions(body: string | null | undefined, buttons: string[]): string {
+  const text = (body || '').trimEnd();
+  if (!buttons.length) return text;
+  const options = buttons.map((b, i) => `${i + 1}. ${b}`).join('\n');
+  return `${text}${text ? '\n\n' : ''}Reply with a number:\n${options}`;
+}
+
+/** Lower-case words only, so "Call me!" matches "call me". Keeps vowel signs (\p{M}) for Hindi and other Indic scripts. */
+function simplify(text: string): string {
+  return text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
+}
+
+/** Which button a reply means: a tapped button's title, its number ("2", "2."), or its text typed out. */
+export function matchButtonReply(reply: string | null | undefined, buttons: string[]): string | null {
+  if (!reply || !buttons.length) return null;
+  const text = simplify(reply);
+  if (!text) return null;
+  const num = /^(?:option\s*)?(\d)$/.exec(text);
+  if (num) {
+    const i = Number(num[1]) - 1;
+    return i >= 0 && i < buttons.length ? buttons[i] : null;
+  }
+  return buttons.find((b) => simplify(b) === text) ?? null;
+}
+
+/** Quick-reply button titles of a Meta template (its components as Meta returns them). */
+export function templateQuickReplies(components: unknown): string[] {
+  const list = typeof components === 'string' ? JSON.parse(components || '[]') : components;
+  if (!Array.isArray(list)) return [];
+  const block = list.find((c: any) => String(c?.type).toUpperCase() === 'BUTTONS');
+  const buttons: any[] = Array.isArray(block?.buttons) ? block.buttons : [];
+  return buttons.filter((b) => String(b?.type).toUpperCase() === 'QUICK_REPLY' && b?.text).map((b) => String(b.text));
 }

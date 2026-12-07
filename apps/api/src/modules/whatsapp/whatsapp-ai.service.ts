@@ -10,7 +10,7 @@ import { checkWhatsAppLimit } from '../usage/usage.service.js';
 import { flagNeedsHuman } from './whatsapp-inbound.service.js';
 import { queueOutbound } from './whatsapp-messages.service.js';
 import { getAccountRow } from './whatsapp.shared.js';
-import { withinServiceWindow } from './whatsapp.utils.js';
+import { appendButtonOptions, withinServiceWindow } from './whatsapp.utils.js';
 
 const MAX_AI_REPLIES_PER_HOUR = 5;
 const KNOWLEDGE_CHAR_BUDGET = 40_000;
@@ -104,11 +104,16 @@ async function systemFor(orgId: string, account: any): Promise<Anthropic.Beta.Be
 async function recentTranscript(conversationId: string, limit = 20) {
   const rows = await db('whatsapp_messages').where('conversation_id', conversationId)
     .whereNotIn('status', ['failed', 'cancelled', 'skipped'])
-    .orderBy('created_at', 'desc').limit(limit).select('direction', 'body', 'type');
-  return rows.reverse().map((m) => ({
-    role: (m.direction === 'in' ? 'customer' : 'business') as 'customer' | 'business',
-    text: m.body || `[${m.type}]`,
-  }));
+    .orderBy('created_at', 'desc').limit(limit).select('direction', 'body', 'type', 'buttons', 'button_reply');
+  return rows.reverse().map((m) => {
+    // Show the AI the options the customer saw, so a reply like "2" makes sense
+    const buttons: string[] = (typeof m.buttons === 'string' ? JSON.parse(m.buttons) : m.buttons) || [];
+    const text = buttons.length ? appendButtonOptions(m.body, buttons) : (m.body || `[${m.type}]`);
+    return {
+      role: (m.direction === 'in' ? 'customer' : 'business') as 'customer' | 'business',
+      text: m.button_reply ? `${text}\n(The customer picked: ${m.button_reply})` : text,
+    };
+  });
 }
 
 export async function suggestReplies(orgId: string, conversationId: string) {

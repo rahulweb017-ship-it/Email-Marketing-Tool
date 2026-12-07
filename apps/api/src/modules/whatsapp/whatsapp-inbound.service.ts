@@ -5,7 +5,7 @@ import { safeQueueAdd } from '../../shared/utils/queue-helper.js';
 import { parseMetaWebhook, type InboundEvent } from './whatsapp-webhook-parser.js';
 import { createNotification } from '../notifications/notification.service.js';
 import { decryptCredentials, markWhatsAppExists, maybeCompleteCampaign, pauseAccount, upsertConversation } from './whatsapp.shared.js';
-import { DEFAULT_STOP_KEYWORDS, isStopMessage, shouldAdvanceStatus, wantsHuman, DEFAULT_HANDOFF_KEYWORDS } from './whatsapp.utils.js';
+import { DEFAULT_STOP_KEYWORDS, isStopMessage, matchButtonReply, shouldAdvanceStatus, wantsHuman, DEFAULT_HANDOFF_KEYWORDS } from './whatsapp.utils.js';
 
 export type { InboundEvent } from './whatsapp-webhook-parser.js';
 
@@ -81,6 +81,7 @@ async function handleMessage(event: Extract<InboundEvent, { kind: 'message' }>) 
   });
   // They wrote to us, so the number is on WhatsApp
   await markWhatsAppExists(account.org_id, [event.from], true);
+  await recordReply(conversation.id, event.body ?? null, receivedAt);
 
   const aiSettings = typeof account.ai_settings === 'string' ? JSON.parse(account.ai_settings) : (account.ai_settings || {});
   const stopKeywords: string[] = aiSettings.stop_keywords?.length ? aiSettings.stop_keywords : DEFAULT_STOP_KEYWORDS;
@@ -112,6 +113,37 @@ async function handleMessage(event: Extract<InboundEvent, { kind: 'message' }>) 
     await safeQueueAdd(whatsappAiQueue, 'auto-reply', { conversation_id: conversation.id, message_id: message.id }, {
       jobId: `ai-${message.id}`, delay: 3000, removeOnComplete: 1000, removeOnFail: 1000,
     });
+  }
+}
+
+/** Replies older than this aren't treated as answers to our message. */
+const REPLY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+const DELIVERED_STATUSES = ['sent', 'delivered', 'read'];
+
+/**
+ * Mark which of our messages this reply answers (for "replied" branches in automations), and which
+ * reply button it picked, by tap, number or typed text.
+ */
+async function recordReply(conversationId: string, body: string | null, at: Date) {
+  const since = new Date(at.getTime() - REPLY_WINDOW_MS);
+  const recent = () => db('whatsapp_messages')
+    .where({ conversation_id: conversationId, direction: 'out' })
+    .whereIn('status', DELIVERED_STATUSES)
+    .where('created_at', '>=', since)
+    .orderBy('created_at', 'desc');
+
+  const last = await recent().clone().whereNull('replied_at').first();
+  if (last) await db('whatsapp_messages').where('id', last.id).update({ replied_at: at });
+
+  // The newest message with buttons that hasn't been answered yet (an AI reply may have come after it)
+  const withButtons = await recent().clone().whereNotNull('buttons').whereNull('button_reply').first();
+  if (withButtons) {
+    const buttons: string[] = typeof withButtons.buttons === 'string' ? JSON.parse(withButtons.buttons) : withButtons.buttons;
+    const choice = matchButtonReply(body, buttons || []);
+    if (choice) {
+      await db('whatsapp_messages').where('id', withButtons.id)
+        .update({ button_reply: choice.slice(0, 100), replied_at: withButtons.replied_at || at });
+    }
   }
 }
 

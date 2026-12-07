@@ -46,6 +46,19 @@ export interface WaTemplate {
   variables: string[];
   rejection_reason: string | null;
   updated_at: string;
+  /** Meta's template components (BODY, BUTTONS, ...) for synced templates */
+  components?: unknown;
+}
+
+/** Quick-reply button titles of a Meta template. */
+export function templateQuickReplies(t: Pick<WaTemplate, 'components'> | null | undefined): string[] {
+  const raw = t?.components;
+  const list = typeof raw === 'string' ? (() => { try { return JSON.parse(raw); } catch { return []; } })() : raw;
+  if (!Array.isArray(list)) return [];
+  const block = list.find((c: any) => String(c?.type).toUpperCase() === 'BUTTONS');
+  return (Array.isArray(block?.buttons) ? block.buttons : [])
+    .filter((b: any) => String(b?.type).toUpperCase() === 'QUICK_REPLY' && b?.text)
+    .map((b: any) => String(b.text));
 }
 
 export interface WaConversation {
@@ -89,6 +102,9 @@ export interface WaMessage {
   sent_at: string | null;
   delivered_at: string | null;
   read_at: string | null;
+  buttons?: string[] | null;
+  button_reply?: string | null;
+  replied_at?: string | null;
 }
 
 export interface WaCampaign {

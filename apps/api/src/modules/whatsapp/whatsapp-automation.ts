@@ -65,6 +65,7 @@ export async function sendWhatsAppForAutomation(opts: {
       media: config.media?.url ? config.media : null,
       templateId: config.template_id || null,
       variableMapping: config.variable_mapping || {},
+      buttons: config.buttons || null,
       sentBy: 'automation',
       automationTraceId: opts.traceId,
       // Meta numbers are template-only (checked above); QR numbers have no 24h rule

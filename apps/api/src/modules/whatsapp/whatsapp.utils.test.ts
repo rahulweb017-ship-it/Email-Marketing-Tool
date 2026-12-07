@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildTemplateParams, dailyCap, fillTemplateBody, isQuietTime, isStopMessage, nextDelayMs, renderMessage,
   shouldAdvanceStatus, wantsHuman, withinServiceWindow, type PacingConfig,
+  appendButtonOptions, buttonsError, matchButtonReply, normalizeButtons, templateQuickReplies, whatsappStepConfigError,
 } from './whatsapp.utils.js';
 
 const contact = { first_name: 'Priya', last_name: 'Sharma', company_name: '', custom_fields: { city: 'Pune' } };
@@ -114,5 +115,41 @@ describe('24h service window', () => {
     expect(withinServiceWindow(new Date('2026-10-09T13:00:00Z'), now)).toBe(true);
     expect(withinServiceWindow(new Date('2026-10-09T11:00:00Z'), now)).toBe(false);
     expect(withinServiceWindow(null, now)).toBe(false);
+  });
+});
+
+describe('reply buttons', () => {
+  const buttons = ['Yes, interested', 'Call me', 'Not now'];
+  it('cleans and limits button titles', () => {
+    expect(normalizeButtons([' Yes ', 'yes', '', 'No'])).toEqual(['Yes', 'No']);
+    expect(buttonsError(['a', 'b', 'c', 'd'])).toMatch(/at most 3/);
+    expect(buttonsError(['This title is far too long'])).toMatch(/longer than 20/);
+    expect(buttonsError(buttons)).toBeNull();
+  });
+  it('lists the options under a QR message', () => {
+    expect(appendButtonOptions('Hi Priya!', ['Yes', 'No'])).toBe('Hi Priya!\n\nReply with a number:\n1. Yes\n2. No');
+    expect(appendButtonOptions('Hi', [])).toBe('Hi');
+  });
+  it('matches replies by number, title or tapped button', () => {
+    expect(matchButtonReply('2', buttons)).toBe('Call me');
+    expect(matchButtonReply(' 1. ', buttons)).toBe('Yes, interested');
+    expect(matchButtonReply('call me!', buttons)).toBe('Call me');
+    expect(matchButtonReply('NOT NOW', buttons)).toBe('Not now');
+    expect(matchButtonReply('4', buttons)).toBeNull();
+    expect(matchButtonReply('call me tomorrow', buttons)).toBeNull();
+    expect(matchButtonReply('yes', [])).toBeNull();
+    expect(matchButtonReply('हाँ', ['हाँ', 'नहीं'])).toBe('हाँ');
+    expect(matchButtonReply('नहीं', ['हाँ', 'नहीं'])).toBe('नहीं');
+  });
+  it('reads quick replies from Meta template components', () => {
+    const components = [{ type: 'BODY', text: 'Hi' }, { type: 'BUTTONS', buttons: [
+      { type: 'QUICK_REPLY', text: 'Yes' }, { type: 'URL', text: 'Visit', url: 'https://x' }, { type: 'QUICK_REPLY', text: 'No' },
+    ] }];
+    expect(templateQuickReplies(components)).toEqual(['Yes', 'No']);
+    expect(templateQuickReplies(JSON.stringify(components))).toEqual(['Yes', 'No']);
+    expect(templateQuickReplies(null)).toEqual([]);
+  });
+  it('rejects a step with too many buttons', () => {
+    expect(whatsappStepConfigError({ account_id: 'a', body: 'Hi', buttons: ['1', '2', '3', '4'] })).toMatch(/at most 3/);
   });
 });

@@ -133,6 +133,13 @@ export function WhatsAppNode({ data, selected }: NodeProps) {
           <p className="text-xs font-medium text-green-700">Send WhatsApp</p>
           <p className="text-[10px] text-gray-500 truncate max-w-[120px]">{data?.label || 'WhatsApp message'}</p>
           <ConfigHint text={configured ? summary : 'Double-click to set up'} />
+          {Array.isArray(c.buttons) && c.buttons.length > 0 && (
+            <div className="flex flex-wrap gap-1 mt-1 max-w-[140px]">
+              {(c.buttons as string[]).map((b) => (
+                <span key={b} className="px-1.5 py-px text-[9px] rounded border border-green-300 text-green-700 bg-green-50 truncate max-w-[130px]">{b}</span>
+              ))}
+            </div>
+          )}
         </div>
       </div>
       <Handle type="source" position={Position.Bottom} className="!bg-green-600 !w-3 !h-3" />

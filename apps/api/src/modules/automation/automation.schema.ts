@@ -35,7 +35,14 @@ export const createActivitySchema = z.object({
   has_validity: z.boolean().default(false),
   validity_duration_number: z.number().int().min(0).default(0),
   validity_duration_unit: z.enum(['minutes', 'hours', 'days', 'weeks', 'months']).default('hours'),
-  activity_filter: z.array(z.unknown()).default([]),
+  // Conditions save { match, rules }; older activities hold a plain array of rules
+  activity_filter: z.union([
+    z.array(z.unknown()),
+    z.object({
+      match: z.enum(['all', 'any']).default('all'),
+      rules: z.array(z.object({ field: z.string().max(100), operator: z.string().max(20), value: z.unknown().optional() })).max(20),
+    }),
+  ]).default([]),
   action_config: z.record(z.unknown()).default({}),
   email_template_id: z.string().uuid().optional(),
   position_x: z.number().default(0),

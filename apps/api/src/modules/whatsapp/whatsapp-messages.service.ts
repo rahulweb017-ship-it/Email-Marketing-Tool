@@ -6,7 +6,8 @@ import type { PaginationParams } from '../../shared/utils/pagination.js';
 import { checkContactLimit, checkWhatsAppLimit } from '../usage/usage.service.js';
 import { getAccountRow, upsertConversation } from './whatsapp.shared.js';
 import {
-  buildTemplateParams, fillTemplateBody, renderMessage, withinServiceWindow, type ContactLike,
+  buildTemplateParams, buttonsError, fillTemplateBody, normalizeButtons, renderMessage, templateQuickReplies, withinServiceWindow,
+  type ContactLike,
 } from './whatsapp.utils.js';
 import type { ReplyInput, SendMessageInput } from './whatsapp.schema.js';
 
@@ -19,6 +20,8 @@ interface QueueOptions {
   media?: { type: string; url: string; filename?: string } | null;
   templateId?: string | null;
   variableMapping?: Record<string, string>;
+  /** Reply buttons for a free-form message (a Meta template brings its own quick replies). */
+  buttons?: string[] | null;
   /** 'automation' is bulk traffic like 'campaign': daily cap and quiet hours apply. */
   sentBy: 'user' | 'campaign' | 'ai' | 'api' | 'system' | 'automation';
   userId?: string | null;
@@ -29,8 +32,11 @@ interface QueueOptions {
 }
 
 /** Resolve the text / template payload for one recipient. Shared by single sends, replies, AI and campaigns. */
-export async function buildOutbound(opts: Pick<QueueOptions, 'orgId' | 'account' | 'contact' | 'body' | 'media' | 'templateId' | 'variableMapping'>) {
+export async function buildOutbound(opts: Pick<QueueOptions, 'orgId' | 'account' | 'contact' | 'body' | 'media' | 'templateId' | 'variableMapping' | 'buttons'>) {
   const contact: ContactLike = opts.contact || {};
+  const buttonError = buttonsError(opts.buttons);
+  if (buttonError) throw new AppError(400, buttonError);
+  const buttons = normalizeButtons(opts.buttons);
   if (opts.templateId) {
     const template = await db('whatsapp_templates').where({ id: opts.templateId, org_id: opts.orgId }).first();
     if (!template) throw new AppError(404, 'Template not found');
@@ -43,6 +49,8 @@ export async function buildOutbound(opts: Pick<QueueOptions, 'orgId' | 'account'
         body: fillTemplateBody(template.body, params),
         template: { name: template.name, language: template.language, params, headerMedia: opts.media ? { kind: opts.media.type, url: opts.media.url, filename: opts.media.filename } : undefined },
         media: opts.media || null,
+        // Kept so a tap on one of the template's quick replies can be matched to its option
+        buttons: templateQuickReplies(template.components),
       };
     }
     return {
@@ -50,6 +58,7 @@ export async function buildOutbound(opts: Pick<QueueOptions, 'orgId' | 'account'
       body: renderMessage(template.body, contact),
       template: null,
       media: opts.media || null,
+      buttons,
     };
   }
   return {
@@ -57,6 +66,7 @@ export async function buildOutbound(opts: Pick<QueueOptions, 'orgId' | 'account'
     body: opts.body ? renderMessage(opts.body, contact) : null,
     template: null,
     media: opts.media || null,
+    buttons,
   };
 }
 
@@ -83,6 +93,7 @@ export async function queueOutbound(opts: QueueOptions) {
     body: outbound.body,
     media: outbound.media ? JSON.stringify(outbound.media) : null,
     template: outbound.template ? JSON.stringify(outbound.template) : null,
+    buttons: outbound.buttons.length ? JSON.stringify(outbound.buttons) : null,
     status: 'queued',
     sent_by: opts.sentBy,
     user_id: opts.userId ?? null,

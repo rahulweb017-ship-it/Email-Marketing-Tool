@@ -114,12 +114,15 @@ export class Dispatcher {
 
     const media = typeof message.media === 'string' ? JSON.parse(message.media) : message.media;
     const template = typeof message.template === 'string' ? JSON.parse(message.template) : message.template;
+    const buttons: string[] = (typeof message.buttons === 'string' ? JSON.parse(message.buttons) : message.buttons) || [];
     const outbound: OutboundMessage = {
       to: message.phone_e164,
       type: message.type === 'template' && sender.provider === 'web_qr' ? (media?.type || 'text') : message.type,
       body: message.body ?? undefined,
       media: media ? { url: media.url, filename: media.filename, mime: media.mime } : undefined,
       template: template || undefined,
+      // A template's quick replies are part of the template itself; only free-form messages add buttons
+      buttons: message.type === 'template' || !buttons.length ? undefined : buttons,
     };
 
     try {

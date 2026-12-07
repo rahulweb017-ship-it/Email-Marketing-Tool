@@ -421,6 +421,11 @@ export default function AutomationEditorPage() {
       {configActivity && (
         <ActivityConfigModal
           activity={configActivity}
+          // Buttons of this automation's WhatsApp steps, offered as choices in Condition rules
+          buttonOptions={[...new Set(activitiesRef.current.flatMap((a) => {
+            const c = parseJsonField(a.action_config) as { buttons?: unknown } | null;
+            return a.activity_type === 'whatsapp' && Array.isArray(c?.buttons) ? (c!.buttons as string[]) : [];
+          }))]}
           onClose={() => setConfigActivity(null)}
           onSaved={() => loadAutomation()}
         />

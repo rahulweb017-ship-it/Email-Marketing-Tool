@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { X, Plus, Trash2 } from 'lucide-react';
 import api from '../../api/client';
 import { listVoiceAgents, listVoiceNumbers, type VoiceAgent, type VoiceNumber } from '../../api/voice';
-import { apiError, listWaAccounts, listWaTemplates, type WaAccount, type WaTemplate } from '../../api/whatsapp';
+import { apiError, listWaAccounts, listWaTemplates, templateQuickReplies, type WaAccount, type WaTemplate } from '../../api/whatsapp';
 import MediaUrlInput from '../media/MediaUrlInput';
 
 interface Activity {
@@ -25,6 +25,8 @@ interface Props {
   activity: Activity;
   onClose: () => void;
   onSaved: () => void;
+  /** Reply buttons used by this automation's WhatsApp steps, offered in Condition rules */
+  buttonOptions?: string[];
 }
 
 interface FilterRule {
@@ -48,7 +50,16 @@ const ENGAGEMENT_FIELDS = [
   { value: 'last_email_opened', label: 'Opened previous email' },
   { value: 'last_email_clicked', label: 'Clicked previous email' },
 ];
-const isEngagement = (f: string) => ENGAGEMENT_FIELDS.some((e) => e.value === f);
+// About the most recent WhatsApp message this automation sent the contact
+const WHATSAPP_FIELDS = [
+  { value: 'last_whatsapp_replied', label: 'Replied to previous WhatsApp' },
+  { value: 'last_whatsapp_read', label: 'Read previous WhatsApp' },
+  { value: 'last_whatsapp_delivered', label: 'Previous WhatsApp delivered' },
+  { value: 'last_whatsapp_failed', label: 'Previous WhatsApp failed or skipped' },
+];
+const BUTTON_FIELD = 'last_whatsapp_button';
+const isEngagement = (f: string) => ENGAGEMENT_FIELDS.some((e) => e.value === f) || WHATSAPP_FIELDS.some((e) => e.value === f);
+const isWhatsAppField = (f: string) => f === BUTTON_FIELD || WHATSAPP_FIELDS.some((e) => e.value === f);
 
 const OPERATORS = [
   { value: 'eq', label: 'equals' },
@@ -69,7 +80,7 @@ const ACTION_TYPES = [
 
 const INTERVAL_UNITS = ['minutes', 'hours', 'days', 'weeks'];
 
-export default function ActivityConfigModal({ activity, onClose, onSaved }: Props) {
+export default function ActivityConfigModal({ activity, onClose, onSaved, buttonOptions }: Props) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" onClick={onClose}>
       <div className="bg-white dark:bg-gray-800 rounded-xl shadow-xl w-full max-w-lg mx-4 max-h-[80vh] overflow-y-auto"
@@ -83,7 +94,7 @@ export default function ActivityConfigModal({ activity, onClose, onSaved }: Prop
           </button>
         </div>
         <div className="p-6">
-          {activity.activity_type === 'condition' && <ConditionConfig activity={activity} onClose={onClose} onSaved={onSaved} />}
+          {activity.activity_type === 'condition' && <ConditionConfig activity={activity} onClose={onClose} onSaved={onSaved} buttonOptions={buttonOptions} />}
           {activity.activity_type === 'action' && <ActionConfig activity={activity} onClose={onClose} onSaved={onSaved} />}
           {activity.activity_type === 'email' && <EmailConfig activity={activity} onClose={onClose} onSaved={onSaved} />}
           {activity.activity_type === 'wait' && <WaitConfig activity={activity} onClose={onClose} onSaved={onSaved} />}
@@ -94,11 +105,18 @@ export default function ActivityConfigModal({ activity, onClose, onSaved }: Prop
   );
 }
 
-function ConditionConfig({ activity, onClose, onSaved }: Props) {
+function ConditionConfig({ activity, onClose, onSaved, buttonOptions = [] }: Props) {
   const existingFilter = parseFilter(activity.activity_filter);
   const [match, setMatch] = useState<'all' | 'any'>(existingFilter.match || 'all');
   const [rules, setRules] = useState<FilterRule[]>(existingFilter.rules.length > 0 ? existingFilter.rules : [{ field: 'last_email_opened', operator: 'eq', value: 'yes' }]);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  const fieldDefaults = (field: string): Partial<FilterRule> => {
+    if (field === BUTTON_FIELD) return { field, operator: 'eq', value: buttonOptions[0] || '' };
+    if (isEngagement(field)) return { field, operator: 'eq', value: 'yes' };
+    return { field };
+  };
 
   const addRule = () => setRules([...rules, { field: 'email', operator: 'eq', value: '' }]);
 
@@ -111,15 +129,15 @@ function ConditionConfig({ activity, onClose, onSaved }: Props) {
   };
 
   const save = async () => {
-    setSaving(true);
+    setSaving(true); setError('');
     try {
       await api.patch(`/automations/activities/${activity.id}`, {
         activity_filter: { match, rules },
       });
       onSaved();
       onClose();
-    } catch {
-      // error handled upstream
+    } catch (err) {
+      setError(apiError(err, 'Could not save the condition'));
     } finally {
       setSaving(false);
     }
@@ -140,16 +158,29 @@ function ConditionConfig({ activity, onClose, onSaved }: Props) {
         {rules.map((rule, idx) => (
           <div key={idx} className="flex items-center gap-2">
             <select value={rule.field}
-              onChange={(e) => updateRule(idx, isEngagement(e.target.value) ? { field: e.target.value, operator: 'eq', value: 'yes' } : { field: e.target.value })}
-              className="text-sm border rounded px-2 py-1.5 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-200">
-              <optgroup label="Engagement">
+              onChange={(e) => updateRule(idx, fieldDefaults(e.target.value))}
+              className="text-sm border rounded px-2 py-1.5 max-w-[48%] dark:bg-gray-700 dark:border-gray-600 dark:text-gray-200">
+              <optgroup label="Email">
                 {ENGAGEMENT_FIELDS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
+              </optgroup>
+              <optgroup label="WhatsApp">
+                {WHATSAPP_FIELDS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
+                <option value={BUTTON_FIELD}>Button picked in previous WhatsApp</option>
               </optgroup>
               <optgroup label="Contact">
                 {CONTACT_FIELDS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
               </optgroup>
             </select>
-            {isEngagement(rule.field) ? (
+            {rule.field === BUTTON_FIELD ? (<>
+              <select value={rule.operator === 'neq' ? 'neq' : 'eq'} onChange={(e) => updateRule(idx, { operator: e.target.value })}
+                className="text-sm border rounded px-2 py-1.5 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-200">
+                <option value="eq">is</option>
+                <option value="neq">is not</option>
+              </select>
+              <input list={`buttons-${idx}`} value={rule.value} onChange={(e) => updateRule(idx, { value: e.target.value })}
+                placeholder="Button text" className="text-sm border rounded px-2 py-1.5 flex-1 min-w-0 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-200" />
+              <datalist id={`buttons-${idx}`}>{buttonOptions.map((b) => <option key={b} value={b} />)}</datalist>
+            </>) : isEngagement(rule.field) ? (
               <select value={rule.value || 'yes'} onChange={(e) => updateRule(idx, { operator: 'eq', value: e.target.value })}
                 className="text-sm border rounded px-2 py-1.5 flex-1 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-200">
                 <option value="yes">yes</option>
@@ -176,6 +207,14 @@ function ConditionConfig({ activity, onClose, onSaved }: Props) {
       <button onClick={addRule} className="flex items-center gap-1 text-sm text-primary-600 hover:text-primary-700">
         <Plus className="h-4 w-4" /> Add rule
       </button>
+
+      {rules.some((r) => isWhatsAppField(r.field)) && (
+        <p className="text-xs text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-gray-700/40 rounded-lg p-2">
+          WhatsApp rules look at the last WhatsApp message this automation sent the contact. Put a Wait step before this
+          condition (for example 1 day) so people have time to read and reply. Contacts who match go down the Yes branch.
+        </p>
+      )}
+      {error && <p className="text-sm text-red-600">{error}</p>}
 
       <div className="flex justify-end gap-2 pt-4 border-t dark:border-gray-700">
         <button onClick={onClose} className="px-4 py-2 text-sm text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg">Cancel</button>
@@ -389,7 +428,7 @@ type WaMedia = { type: 'image' | 'document' | 'video'; url: string; filename?: s
 function WhatsAppConfig({ activity, onClose, onSaved }: Props) {
   const initial = (activity.action_config || {}) as {
     account_id?: string; template_id?: string | null; body?: string | null; media?: WaMedia | null;
-    variable_mapping?: Record<string, string>; require_consent?: boolean;
+    variable_mapping?: Record<string, string>; require_consent?: boolean; buttons?: string[];
   };
   const [name, setName] = useState(activity.name || 'Send WhatsApp');
   const [accountId, setAccountId] = useState(initial.account_id || '');
@@ -398,6 +437,7 @@ function WhatsAppConfig({ activity, onClose, onSaved }: Props) {
   const [media, setMedia] = useState<WaMedia | null>(initial.media || null);
   const [mapping, setMapping] = useState<Record<string, string>>(initial.variable_mapping || {});
   const [requireConsent, setRequireConsent] = useState(initial.require_consent !== false);
+  const [buttons, setButtons] = useState<string[]>(initial.buttons || []);
   const [accounts, setAccounts] = useState<WaAccount[] | null>(null);
   const [templates, setTemplates] = useState<WaTemplate[]>([]);
   const [loadError, setLoadError] = useState('');
@@ -435,6 +475,8 @@ function WhatsAppConfig({ activity, onClose, onSaved }: Props) {
           media: media?.url ? media : null,
           variable_mapping: templateId ? mapping : {},
           require_consent: requireConsent,
+          // Meta templates carry their own quick replies; QR messages get these as numbered options
+          buttons: isMeta ? [] : buttons.map((b) => b.trim()).filter(Boolean),
         },
       });
       onSaved();
@@ -520,6 +562,48 @@ function WhatsAppConfig({ activity, onClose, onSaved }: Props) {
         </div>
       )}
 
+      {!isMeta && accountId && (
+        <div>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Reply buttons (optional)</label>
+          <div className="space-y-2">
+            {buttons.map((b, i) => (
+              <div key={i} className="flex items-center gap-2">
+                <span className="text-xs text-gray-500 w-4">{i + 1}.</span>
+                <input value={b} maxLength={20} placeholder={['Yes, interested', 'Call me', 'Not now'][i]}
+                  onChange={(e) => setButtons(buttons.map((x, j) => (j === i ? e.target.value : x)))} className={inputCls} />
+                <button type="button" onClick={() => setButtons(buttons.filter((_, j) => j !== i))}
+                  className="p-1 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/30 rounded" aria-label="Remove button">
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            ))}
+            {buttons.length < 3 && (
+              <button type="button" onClick={() => setButtons([...buttons, ''])}
+                className="flex items-center gap-1 text-sm text-green-700 hover:text-green-800">
+                <Plus className="h-4 w-4" /> Add button
+              </button>
+            )}
+          </div>
+          <p className="text-xs text-gray-500 mt-1">
+            QR numbers can't show real buttons, so these are added as a numbered list ("Reply with a number: 1. Yes …").
+            Customers can reply with the number or the words. Then add a Wait and a Condition on "Button picked in previous WhatsApp" to branch.
+          </p>
+        </div>
+      )}
+
+      {isMeta && template && (() => {
+        const quick = templateQuickReplies(template);
+        return (
+          <div className="text-xs text-gray-600 dark:text-gray-400 bg-gray-50 dark:bg-gray-700/40 rounded-lg p-2">
+            {quick.length ? (<>
+              <span className="font-medium">This template's buttons: </span>
+              {quick.map((b) => <span key={b} className="inline-block mr-1 px-1.5 py-px rounded border border-green-300 text-green-700 bg-white dark:bg-gray-800">{b}</span>)}
+              <span className="block mt-1">Branch on them with a Condition on "Button picked in previous WhatsApp".</span>
+            </>) : 'This template has no quick-reply buttons. Add them in Meta (WhatsApp Manager → Message templates) to branch on what people tap.'}
+          </div>
+        );
+      })()}
+
       <div className="grid grid-cols-3 gap-2 items-start">
         <div>
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Attachment</label>
@@ -558,7 +642,8 @@ function WhatsAppConfig({ activity, onClose, onSaved }: Props) {
 
       <div className="flex justify-end gap-2 pt-4 border-t dark:border-gray-700">
         <button onClick={onClose} className="px-4 py-2 text-sm text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg">Cancel</button>
-        <button onClick={save} disabled={saving || !accountId || (isMeta ? !templateId : !templateId && !body.trim() && !media?.url)}
+        <button onClick={save} disabled={saving || !accountId || (isMeta ? !templateId : !templateId && !body.trim() && !media?.url)
+          || buttons.some((b) => b.trim().length > 20)}
           className="px-4 py-2 text-sm bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50">
           {saving ? 'Saving...' : 'Save'}
         </button>

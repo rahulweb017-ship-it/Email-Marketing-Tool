@@ -334,10 +334,22 @@ async function evaluateCondition(trace: Record<string, unknown>): Promise<boolea
     .orderBy('mt.created_at', 'desc')
     .select('mt.first_open_at', 'mt.first_click_at')
     .first();
+  // ...and to the most recent WhatsApp message it sent them
+  const lastWa = await db('automation_traces as at')
+    .join('whatsapp_messages as m', 'm.automation_trace_id', 'at.id')
+    .where('at.participant_id', trace.participant_id as string)
+    .orderBy('m.created_at', 'desc')
+    .select('m.status', 'm.read_at', 'm.replied_at', 'm.button_reply')
+    .first();
   const contact: Record<string, unknown> = {
     ...row,
     last_email_opened: lastMail?.first_open_at ? 'yes' : 'no',
     last_email_clicked: lastMail?.first_click_at ? 'yes' : 'no',
+    last_whatsapp_delivered: ['delivered', 'read'].includes(lastWa?.status) || lastWa?.read_at || lastWa?.replied_at ? 'yes' : 'no',
+    last_whatsapp_read: lastWa?.read_at || lastWa?.status === 'read' || lastWa?.replied_at ? 'yes' : 'no',
+    last_whatsapp_replied: lastWa?.replied_at ? 'yes' : 'no',
+    last_whatsapp_button: lastWa?.button_reply || '',
+    last_whatsapp_failed: ['failed', 'skipped', 'cancelled'].includes(lastWa?.status) ? 'yes' : 'no',
   };
 
   const filterRaw = typeof trace.activity_filter === 'string'

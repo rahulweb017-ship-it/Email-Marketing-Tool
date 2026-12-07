@@ -276,6 +276,19 @@ export default function WhatsAppInboxPage() {
                       {m.sent_by === 'campaign' && <div className="text-[10px] text-gray-500 mb-0.5">Campaign</div>}
                       {m.media && <div className="text-xs text-gray-500 mb-1">[{m.media.type}{m.media.filename ? `: ${m.media.filename}` : ''}]</div>}
                       <div className="whitespace-pre-wrap break-words">{m.body || (!m.media ? `[${m.type}]` : '')}</div>
+                      {m.direction === 'out' && !!m.buttons?.length && (
+                        <div className="flex flex-wrap gap-1 mt-1.5">
+                          {m.buttons.map((b) => (
+                            <span key={b} className={clsx('px-2 py-0.5 text-xs rounded-full border',
+                              m.button_reply === b
+                                ? 'bg-green-600 border-green-600 text-white'
+                                : 'bg-white/70 dark:bg-gray-800/60 border-green-300 dark:border-green-700 text-green-800 dark:text-green-300')}>
+                              {b}
+                            </span>
+                          ))}
+                          {m.button_reply && <span className="text-[10px] text-gray-500 self-center">picked</span>}
+                        </div>
+                      )}
                       <div className="flex items-center justify-end gap-1 mt-1 text-[10px] text-gray-500">
                         {m.direction === 'out' && m.sent_by === 'user' && m.body && (
                           <button onClick={() => teach(m)} title="Teach the AI this answer"

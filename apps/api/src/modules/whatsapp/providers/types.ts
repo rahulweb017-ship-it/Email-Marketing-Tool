@@ -12,6 +12,8 @@ export interface OutboundMessage {
   type: OutboundType;
   body?: string;
   media?: OutboundMedia;
+  /** Reply buttons (max 3). Meta sends real buttons; QR numbers list them as numbered options. Ignored for templates. */
+  buttons?: string[];
   template?: {
     name: string;
     language: string;
