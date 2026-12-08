@@ -5,7 +5,10 @@ import {
   aiTestSchema, campaignSchema, composeSchema, createAccountSchema, createTemplateSchema, knowledgeSchema,
   replySchema, saveContactSchema, scheduleCampaignSchema, sendMessageSchema, teachSchema, testCampaignSchema,
   updateAccountSchema, updateCampaignSchema, updateConversationSchema, linkSchema, updateLinkSchema,
+  botSchema, updateBotSchema, botSimulateSchema,
 } from './whatsapp.schema.js';
+import * as bots from './whatsapp-bots.service.js';
+import type { BotFlow } from './whatsapp-bot.engine.js';
 import * as links from './whatsapp-links.service.js';
 import * as accounts from './whatsapp-accounts.service.js';
 import * as messages from './whatsapp-messages.service.js';
@@ -18,6 +21,35 @@ export const whatsappRouter = Router();
 whatsappRouter.use(authenticate, checkTenantStatus, requireFeature('whatsapp'));
 
 const org = (req: any): string => req.user!.org_id!;
+
+// ─── Keyword replies and chatbots ───
+
+whatsappRouter.get('/bots', async (req, res, next) => {
+  try { res.json({ data: await bots.listBots(org(req)) }); } catch (err) { next(err); }
+});
+
+whatsappRouter.post('/bots/simulate', async (req, res, next) => {
+  try {
+    const input = botSimulateSchema.parse(req.body);
+    res.json(bots.simulate(input.flow as BotFlow, input.state, input.text));
+  } catch (err) { next(err); }
+});
+
+whatsappRouter.get('/bots/:id', async (req, res, next) => {
+  try { res.json(await bots.getBot(org(req), String(req.params.id))); } catch (err) { next(err); }
+});
+
+whatsappRouter.post('/bots', async (req, res, next) => {
+  try { res.status(201).json(await bots.createBot(org(req), botSchema.parse(req.body))); } catch (err) { next(err); }
+});
+
+whatsappRouter.patch('/bots/:id', async (req, res, next) => {
+  try { res.json(await bots.updateBot(org(req), String(req.params.id), updateBotSchema.parse(req.body))); } catch (err) { next(err); }
+});
+
+whatsappRouter.delete('/bots/:id', async (req, res, next) => {
+  try { await bots.deleteBot(org(req), String(req.params.id)); res.status(204).end(); } catch (err) { next(err); }
+});
 
 // ─── Click-to-WhatsApp links ───
 

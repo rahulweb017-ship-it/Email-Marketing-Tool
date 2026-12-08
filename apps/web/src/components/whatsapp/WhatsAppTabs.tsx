@@ -1,5 +1,5 @@
 import { NavLink } from 'react-router-dom';
-import { LayoutDashboard, MessagesSquare, Megaphone, FileText, Smartphone, Sparkles, Link2 } from 'lucide-react';
+import { LayoutDashboard, MessagesSquare, Megaphone, FileText, Smartphone, Sparkles, Link2, Bot } from 'lucide-react';
 import clsx from 'clsx';
 
 const tabs = [
@@ -8,6 +8,7 @@ const tabs = [
   { to: '/whatsapp/campaigns', label: 'Campaigns', icon: Megaphone },
   { to: '/whatsapp/templates', label: 'Templates', icon: FileText },
   { to: '/whatsapp/links', label: 'Chat links', icon: Link2 },
+  { to: '/whatsapp/bots', label: 'Chatbots', icon: Bot },
   { to: '/whatsapp/accounts', label: 'Numbers', icon: Smartphone },
   { to: '/whatsapp/ai', label: 'AI Assistant', icon: Sparkles },
 ];

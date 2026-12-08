@@ -41,6 +41,8 @@ import WhatsAppCampaignDetailPage from './pages/whatsapp/WhatsAppCampaignDetailP
 import WhatsAppTemplatesPage from './pages/whatsapp/WhatsAppTemplatesPage';
 import WhatsAppAIPage from './pages/whatsapp/WhatsAppAIPage';
 import WhatsAppLinksPage from './pages/whatsapp/WhatsAppLinksPage';
+import WhatsAppBotsPage from './pages/whatsapp/WhatsAppBotsPage';
+import WhatsAppBotEditorPage from './pages/whatsapp/WhatsAppBotEditorPage';
 import VoiceDashboardPage from './pages/voice/VoiceDashboardPage';
 import VoiceCallsPage from './pages/voice/VoiceCallsPage';
 import VoiceCallDetailPage from './pages/voice/VoiceCallDetailPage';
@@ -128,6 +130,9 @@ export default function App() {
       <Route path="/automations/:id/edit" element={
         <ProtectedRoute><AutomationEditorPage /></ProtectedRoute>
       } />
+      <Route path="/whatsapp/bots/:id/edit" element={
+        <ProtectedRoute><WhatsAppBotEditorPage /></ProtectedRoute>
+      } />
 
       {/* Super Admin Routes */}
       <Route path="/super-admin" element={
@@ -191,6 +196,7 @@ export default function App() {
                 <Route path="/whatsapp/inbox" element={<WhatsAppInboxPage />} />
                 <Route path="/whatsapp/campaigns" element={<WhatsAppCampaignsPage />} />
                 <Route path="/whatsapp/links" element={<WhatsAppLinksPage />} />
+                <Route path="/whatsapp/bots" element={<WhatsAppBotsPage />} />
                 <Route path="/whatsapp/campaigns/:id" element={<WhatsAppCampaignDetailPage />} />
                 <Route path="/whatsapp/templates" element={<WhatsAppTemplatesPage />} />
                 <Route path="/whatsapp/accounts" element={<WhatsAppAccountsPage />} />

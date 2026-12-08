@@ -47,12 +47,19 @@ export class MetaCloudProvider implements WhatsAppSender {
         ? { type: message.type, [message.type]: { link: message.media.url, ...(message.type === 'document' ? { filename: message.media.filename } : {}) } }
         : undefined;
       payload.type = 'interactive';
-      payload.interactive = {
-        type: 'button',
-        ...(header ? { header } : {}),
-        body: { text: message.body || ' ' },
-        action: { buttons: message.buttons.slice(0, 3).map((title, i) => ({ type: 'reply', reply: { id: `b${i + 1}`, title } })) },
-      };
+      payload.interactive = message.buttons.length > 3
+        // More than 3 options: a list menu (no media header allowed)
+        ? {
+          type: 'list',
+          body: { text: message.body || ' ' },
+          action: { button: 'Choose', sections: [{ title: 'Options', rows: message.buttons.slice(0, 10).map((title, i) => ({ id: `o${i + 1}`, title })) }] },
+        }
+        : {
+          type: 'button',
+          ...(header ? { header } : {}),
+          body: { text: message.body || ' ' },
+          action: { buttons: message.buttons.map((title, i) => ({ type: 'reply', reply: { id: `b${i + 1}`, title } })) },
+        };
       const sent = await this.request<{ messages: Array<{ id: string }> }>('POST', `${this.creds.phone_number_id}/messages`, payload);
       const sentId = sent.messages?.[0]?.id;
       if (!sentId) throw new WhatsAppApiError('Meta did not return a message id', 502);

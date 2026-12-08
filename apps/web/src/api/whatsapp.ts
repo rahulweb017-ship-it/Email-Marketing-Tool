@@ -96,7 +96,7 @@ export interface WaMessage {
   media: { type: string; url?: string; filename?: string } | null;
   status: string;
   error: string | null;
-  sent_by: 'user' | 'campaign' | 'ai' | 'api' | 'system' | null;
+  sent_by: 'user' | 'campaign' | 'ai' | 'api' | 'system' | 'automation' | 'bot' | null;
   campaign_id: string | null;
   created_at: string;
   sent_at: string | null;
@@ -350,3 +350,63 @@ export const listWaLinks = () => api.get<{ data: WaLink[] }>('/whatsapp/links').
 export const createWaLink = (body: WaLinkBody) => api.post<WaLink>('/whatsapp/links', body).then((r) => r.data);
 export const updateWaLink = (id: string, body: Partial<WaLinkBody>) => api.patch<WaLink>(`/whatsapp/links/${id}`, body).then((r) => r.data);
 export const deleteWaLink = (id: string) => api.delete(`/whatsapp/links/${id}`);
+
+// ─── Keyword replies and chatbots ───
+
+export type BotAction = 'add_tag' | 'add_to_list' | 'handoff' | 'ai' | 'end';
+export type BotMedia = { type: 'image' | 'document' | 'video'; url: string; filename?: string } | null;
+
+export interface BotNodeData {
+  text?: string;
+  media?: BotMedia;
+  options?: string[];
+  action?: BotAction;
+  tag_id?: string | null;
+  list_id?: string | null;
+}
+export interface BotFlowNode { id: string; type: 'start' | 'message' | 'action'; position?: { x: number; y: number }; data: BotNodeData }
+export interface BotFlowEdge { id: string; source: string; target: string; sourceHandle?: string | null }
+export interface BotFlow { nodes: BotFlowNode[]; edges: BotFlowEdge[] }
+
+export interface WaBot {
+  id: string;
+  name: string;
+  account_id: string | null;
+  account_name: string | null;
+  kind: 'reply' | 'flow';
+  keywords: string[];
+  match_type: 'exact' | 'contains';
+  flow: BotFlow;
+  is_active: boolean;
+  stat_triggered: number;
+  updated_at: string;
+}
+export type WaBotBody = Pick<WaBot, 'name' | 'account_id' | 'kind' | 'keywords' | 'match_type' | 'flow' | 'is_active'>;
+
+export type BotOutput =
+  | { kind: 'message'; text: string; media?: BotMedia; options: string[] }
+  | { kind: 'add_tag'; tag_id: string }
+  | { kind: 'add_to_list'; list_id: string }
+  | { kind: 'handoff' }
+  | { kind: 'ai' };
+export interface BotState { nodeId: string; misses: number }
+export interface BotTurn { handled: boolean; outputs: BotOutput[]; state: BotState | null }
+
+export const listWaBots = () => api.get<{ data: WaBot[] }>('/whatsapp/bots').then((r) => r.data.data);
+export const getWaBot = (id: string) => api.get<WaBot>(`/whatsapp/bots/${id}`).then((r) => r.data);
+export const createWaBot = (body: WaBotBody) => api.post<WaBot>('/whatsapp/bots', body).then((r) => r.data);
+export const updateWaBot = (id: string, body: Partial<WaBotBody>) => api.patch<WaBot>(`/whatsapp/bots/${id}`, body).then((r) => r.data);
+export const deleteWaBot = (id: string) => api.delete(`/whatsapp/bots/${id}`);
+export const simulateWaBot = (flow: BotFlow, state: BotState | null, text: string | null) =>
+  api.post<BotTurn>('/whatsapp/bots/simulate', { flow, state, text }).then((r) => r.data);
+
+/** A keyword reply: Start → one message (same shape the API builds). */
+export function simpleReplyFlow(text: string, media?: BotMedia): BotFlow {
+  return {
+    nodes: [
+      { id: 'start', type: 'start', position: { x: 250, y: 0 }, data: {} },
+      { id: 'reply', type: 'message', position: { x: 250, y: 150 }, data: { text, media: media || null, options: [] } },
+    ],
+    edges: [{ id: 'e-start-reply', source: 'start', target: 'reply', sourceHandle: 'next' }],
+  };
+}

@@ -167,3 +167,52 @@ export const updateLinkSchema = linkSchema.partial();
 
 export type LinkInput = z.infer<typeof linkSchema>;
 export type LinkWidget = z.infer<typeof linkWidgetSchema>;
+
+// ─── Keyword replies and chatbots ───
+
+const botMediaSchema = z.object({
+  type: z.enum(['image', 'document', 'video']),
+  url: z.string().url().max(2000),
+  filename: z.string().max(255).optional(),
+}).nullable().optional();
+
+export const botFlowSchema = z.object({
+  nodes: z.array(z.object({
+    id: z.string().min(1).max(64),
+    type: z.enum(['start', 'message', 'action']),
+    position: z.object({ x: z.number(), y: z.number() }).optional(),
+    data: z.object({
+      text: z.string().max(4000).optional(),
+      media: botMediaSchema,
+      options: z.array(z.string().max(24)).max(10).optional(),
+      action: z.enum(['add_tag', 'add_to_list', 'handoff', 'ai', 'end']).optional(),
+      tag_id: z.string().uuid().nullable().optional(),
+      list_id: z.string().uuid().nullable().optional(),
+    }),
+  })).max(100),
+  edges: z.array(z.object({
+    id: z.string().min(1).max(100),
+    source: z.string().min(1).max(64),
+    target: z.string().min(1).max(64),
+    sourceHandle: z.string().max(20).nullable().optional(),
+  })).max(300),
+});
+
+export const botSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  account_id: z.string().uuid().nullable().optional(),
+  kind: z.enum(['reply', 'flow']).default('flow'),
+  keywords: z.array(z.string().trim().min(1).max(60)).min(1, 'Add at least one keyword').max(30),
+  match_type: z.enum(['exact', 'contains']).default('exact'),
+  flow: botFlowSchema,
+  is_active: z.boolean().default(true),
+});
+export const updateBotSchema = botSchema.partial();
+
+export const botSimulateSchema = z.object({
+  flow: botFlowSchema,
+  state: z.object({ nodeId: z.string().max(64), misses: z.number().int().min(0).max(10) }).nullable(),
+  text: z.string().max(2000).nullable(),
+});
+
+export type BotInput = z.infer<typeof botSchema>;

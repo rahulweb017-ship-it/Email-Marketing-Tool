@@ -274,6 +274,7 @@ export default function WhatsAppInboxPage() {
                       m.direction === 'out' ? 'bg-[#d9fdd3] dark:bg-green-900/60 text-gray-900 dark:text-gray-100' : 'bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100')}>
                       {m.sent_by === 'ai' && <div className="flex items-center gap-1 text-[10px] text-rose-600 dark:text-rose-300 mb-0.5"><Bot className="h-3 w-3" /> AI reply</div>}
                       {m.sent_by === 'campaign' && <div className="text-[10px] text-gray-500 mb-0.5">Campaign</div>}
+                      {m.sent_by === 'bot' && <div className="text-[10px] text-sky-700 dark:text-sky-300 mb-0.5">Chatbot</div>}
                       {m.media && <div className="text-xs text-gray-500 mb-1">[{m.media.type}{m.media.filename ? `: ${m.media.filename}` : ''}]</div>}
                       <div className="whitespace-pre-wrap break-words">{m.body || (!m.media ? `[${m.type}]` : '')}</div>
                       {m.direction === 'out' && !!m.buttons?.length && (

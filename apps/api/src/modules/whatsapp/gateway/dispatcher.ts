@@ -15,7 +15,7 @@ const MAX_TRANSIENT_RETRIES = 3;
 /** Nothing was sent to a number that isn't on WhatsApp, so the next message needn't wait the full gap. */
 const NOT_ON_WHATSAPP_DELAY_MS = 3000;
 /** Replies to a customer (inbox, AI, STOP confirmation) are not counted against the daily bulk cap. */
-const CONVERSATIONAL = ['user', 'ai', 'system'];
+const CONVERSATIONAL = ['user', 'ai', 'system', 'bot'];
 
 export class Dispatcher {
   private timer: NodeJS.Timeout | null = null;
@@ -85,8 +85,8 @@ export class Dispatcher {
         WHERE m.account_id = ? AND m.status = 'queued'
           AND (m.scheduled_for IS NULL OR m.scheduled_for <= now())
           AND (m.campaign_id IS NULL OR c.state = 'sending')
-          ${bulkBlocked ? `AND m.sent_by IN ('user','ai','system')` : ''}
-        ORDER BY (COALESCE(m.sent_by, '') IN ('user','ai','system')) DESC, m.created_at ASC
+          ${bulkBlocked ? `AND m.sent_by IN ('user','ai','system','bot')` : ''}
+        ORDER BY (COALESCE(m.sent_by, '') IN ('user','ai','system','bot')) DESC, m.created_at ASC
         LIMIT 1
         FOR UPDATE OF m SKIP LOCKED
       )

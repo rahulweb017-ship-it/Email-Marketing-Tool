@@ -6,6 +6,7 @@ import { parseMetaWebhook, type InboundEvent } from './whatsapp-webhook-parser.j
 import { createNotification } from '../notifications/notification.service.js';
 import { decryptCredentials, markWhatsAppExists, maybeCompleteCampaign, pauseAccount, upsertConversation } from './whatsapp.shared.js';
 import { attributeLinkChat } from './whatsapp-links.service.js';
+import { handleBotMessage } from './whatsapp-bots.service.js';
 import { DEFAULT_STOP_KEYWORDS, extractLinkRef, isStopMessage, matchButtonReply, shouldAdvanceStatus, wantsHuman, DEFAULT_HANDOFF_KEYWORDS } from './whatsapp.utils.js';
 
 export type { InboundEvent } from './whatsapp-webhook-parser.js';
@@ -112,6 +113,19 @@ async function handleMessage(event: Extract<InboundEvent, { kind: 'message' }>) 
   }
 
   const handoffKeywords: string[] = aiSettings.handoff_keywords?.length ? aiSettings.handoff_keywords : DEFAULT_HANDOFF_KEYWORDS;
+
+  // Keyword replies and chatbots answer before the AI (not on the message a chat link already welcomed)
+  if (!welcomed) {
+    const botReplied = await handleBotMessage(account, conversation, event.body ?? null, {
+      onHandoff: () => flagNeedsHuman(account, conversation, 'The chatbot passed this chat to your team'),
+      asksForHuman: (text) => wantsHuman(text, handoffKeywords),
+    }).catch((err) => {
+      console.error(`[wa-bot] conversation ${conversation.id}: ${err.message}`);
+      return false;
+    });
+    if (botReplied) return;
+  }
+
   if (account.ai_enabled && !conversation.ai_paused && wantsHuman(event.body, handoffKeywords)) {
     await flagNeedsHuman(account, conversation, 'The customer asked for a person');
     return;

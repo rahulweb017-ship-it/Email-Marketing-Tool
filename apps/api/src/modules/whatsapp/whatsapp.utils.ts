@@ -218,11 +218,15 @@ export function normalizeButtons(buttons: unknown): string[] {
   return out;
 }
 
-export function buttonsError(buttons: unknown): string | null {
+/** Meta's limit for a row title in a list menu (used when there are more than 3 options). */
+export const MAX_LIST_OPTION_LENGTH = 24;
+
+export function buttonsError(buttons: unknown, max: number = MAX_BUTTONS): string | null {
   const list = normalizeButtons(buttons);
-  if (list.length > MAX_BUTTONS) return `Use at most ${MAX_BUTTONS} buttons`;
-  const long = list.find((b) => b.length > MAX_BUTTON_LENGTH);
-  if (long) return `Button "${long}" is longer than ${MAX_BUTTON_LENGTH} characters`;
+  if (list.length > max) return `Use at most ${max} buttons`;
+  const limit = list.length > MAX_BUTTONS ? MAX_LIST_OPTION_LENGTH : MAX_BUTTON_LENGTH;
+  const long = list.find((b) => b.length > limit);
+  if (long) return `Button "${long}" is longer than ${limit} characters`;
   return null;
 }
 
@@ -247,7 +251,7 @@ export function matchButtonReply(reply: string | null | undefined, buttons: stri
   if (!reply || !buttons.length) return null;
   const text = simplify(reply);
   if (!text) return null;
-  const num = /^(?:option\s*)?(\d)$/.exec(text);
+  const num = /^(?:option\s*)?(\d{1,2})$/.exec(text);
   if (num) {
     const i = Number(num[1]) - 1;
     return i >= 0 && i < buttons.length ? buttons[i] : null;

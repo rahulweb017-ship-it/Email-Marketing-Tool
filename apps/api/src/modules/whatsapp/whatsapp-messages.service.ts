@@ -22,8 +22,10 @@ interface QueueOptions {
   variableMapping?: Record<string, string>;
   /** Reply buttons for a free-form message (a Meta template brings its own quick replies). */
   buttons?: string[] | null;
+  /** Chatbot menus may have up to 10 options (a list menu on Meta); everything else 3 */
+  maxButtons?: number;
   /** 'automation' is bulk traffic like 'campaign': daily cap and quiet hours apply. */
-  sentBy: 'user' | 'campaign' | 'ai' | 'api' | 'system' | 'automation';
+  sentBy: 'user' | 'campaign' | 'ai' | 'api' | 'system' | 'automation' | 'bot';
   userId?: string | null;
   campaignId?: string | null;
   automationTraceId?: string | null;
@@ -32,9 +34,9 @@ interface QueueOptions {
 }
 
 /** Resolve the text / template payload for one recipient. Shared by single sends, replies, AI and campaigns. */
-export async function buildOutbound(opts: Pick<QueueOptions, 'orgId' | 'account' | 'contact' | 'body' | 'media' | 'templateId' | 'variableMapping' | 'buttons'>) {
+export async function buildOutbound(opts: Pick<QueueOptions, 'orgId' | 'account' | 'contact' | 'body' | 'media' | 'templateId' | 'variableMapping' | 'buttons' | 'maxButtons'>) {
   const contact: ContactLike = opts.contact || {};
-  const buttonError = buttonsError(opts.buttons);
+  const buttonError = buttonsError(opts.buttons, opts.maxButtons);
   if (buttonError) throw new AppError(400, buttonError);
   const buttons = normalizeButtons(opts.buttons);
   if (opts.templateId) {
