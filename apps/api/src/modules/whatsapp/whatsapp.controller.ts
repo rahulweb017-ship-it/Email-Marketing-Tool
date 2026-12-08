@@ -4,8 +4,9 @@ import { parsePagination, paginatedResponse } from '../../shared/utils/paginatio
 import {
   aiTestSchema, campaignSchema, composeSchema, createAccountSchema, createTemplateSchema, knowledgeSchema,
   replySchema, saveContactSchema, scheduleCampaignSchema, sendMessageSchema, teachSchema, testCampaignSchema,
-  updateAccountSchema, updateCampaignSchema, updateConversationSchema,
+  updateAccountSchema, updateCampaignSchema, updateConversationSchema, linkSchema, updateLinkSchema,
 } from './whatsapp.schema.js';
+import * as links from './whatsapp-links.service.js';
 import * as accounts from './whatsapp-accounts.service.js';
 import * as messages from './whatsapp-messages.service.js';
 import * as campaigns from './whatsapp-campaigns.service.js';
@@ -17,6 +18,24 @@ export const whatsappRouter = Router();
 whatsappRouter.use(authenticate, checkTenantStatus, requireFeature('whatsapp'));
 
 const org = (req: any): string => req.user!.org_id!;
+
+// ─── Click-to-WhatsApp links ───
+
+whatsappRouter.get('/links', async (req, res, next) => {
+  try { res.json({ data: await links.listLinks(org(req)) }); } catch (err) { next(err); }
+});
+
+whatsappRouter.post('/links', async (req, res, next) => {
+  try { res.status(201).json(await links.createLink(org(req), linkSchema.parse(req.body))); } catch (err) { next(err); }
+});
+
+whatsappRouter.patch('/links/:id', async (req, res, next) => {
+  try { res.json(await links.updateLink(org(req), String(req.params.id), updateLinkSchema.parse(req.body))); } catch (err) { next(err); }
+});
+
+whatsappRouter.delete('/links/:id', async (req, res, next) => {
+  try { await links.deleteLink(org(req), String(req.params.id)); res.status(204).end(); } catch (err) { next(err); }
+});
 
 // ─── Accounts ───
 

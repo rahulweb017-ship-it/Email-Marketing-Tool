@@ -263,3 +263,39 @@ export function templateQuickReplies(components: unknown): string[] {
   const buttons: any[] = Array.isArray(block?.buttons) ? block.buttons : [];
   return buttons.filter((b) => String(b?.type).toUpperCase() === 'QUICK_REPLY' && b?.text).map((b) => String(b.text));
 }
+
+// ── Click-to-WhatsApp links ──
+
+/** No 0/O, 1/I/L: codes get read off posters and typed by hand. */
+const LINK_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+export const LINK_CODE_LENGTH = 6;
+
+export function generateLinkCode(random: (n: number) => number = (n) => Math.floor(Math.random() * n)): string {
+  let code = '';
+  for (let i = 0; i < LINK_CODE_LENGTH; i++) code += LINK_CODE_ALPHABET[random(LINK_CODE_ALPHABET.length)];
+  return code;
+}
+
+/** The pre-filled chat text: the business's message plus a reference line that tells us which link was used. */
+export function linkPrefill(message: string, code: string): string {
+  const text = message.trim();
+  return `${text}${text ? '\n\n' : ''}Ref: ${code}`;
+}
+
+const REF_PATTERN = new RegExp(String.raw`(?:^|\s)ref\s*[:#-]?\s*([${LINK_CODE_ALPHABET}]{${LINK_CODE_LENGTH}})(?![A-Za-z0-9])`, 'i');
+
+/** Finds a link reference in an incoming message and returns the message without it. */
+export function extractLinkRef(body: string | null | undefined): { code: string | null; body: string | null } {
+  if (!body) return { code: null, body: body ?? null };
+  const m = REF_PATTERN.exec(body);
+  if (!m) return { code: null, body };
+  const code = m[1].toUpperCase();
+  if (![...code].every((ch) => LINK_CODE_ALPHABET.includes(ch))) return { code: null, body };
+  const cleaned = (body.slice(0, m.index) + body.slice(m.index + m[0].length)).trim();
+  return { code, body: cleaned || null };
+}
+
+/** https://wa.me link that opens a chat with the number and the text typed in. */
+export function waMeUrl(phoneE164: string, text: string): string {
+  return `https://wa.me/${phoneE164.replace(/\D/g, '')}?text=${encodeURIComponent(text)}`;
+}

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildTemplateParams, dailyCap, fillTemplateBody, isQuietTime, isStopMessage, nextDelayMs, renderMessage,
   shouldAdvanceStatus, wantsHuman, withinServiceWindow, type PacingConfig,
-  appendButtonOptions, buttonsError, matchButtonReply, normalizeButtons, templateQuickReplies, whatsappStepConfigError,
+  appendButtonOptions, buttonsError, extractLinkRef, generateLinkCode, linkPrefill, waMeUrl, matchButtonReply, normalizeButtons, templateQuickReplies, whatsappStepConfigError,
 } from './whatsapp.utils.js';
 
 const contact = { first_name: 'Priya', last_name: 'Sharma', company_name: '', custom_fields: { city: 'Pune' } };
@@ -151,5 +151,32 @@ describe('reply buttons', () => {
   });
   it('rejects a step with too many buttons', () => {
     expect(whatsappStepConfigError({ account_id: 'a', body: 'Hi', buttons: ['1', '2', '3', '4'] })).toMatch(/at most 3/);
+  });
+});
+
+describe('click-to-WhatsApp links', () => {
+  it('makes readable 6-character codes', () => {
+    const code = generateLinkCode();
+    expect(code).toMatch(/^[ABCDEFGHJKMNPQRSTUVWXYZ2-9]{6}$/);
+    expect(generateLinkCode(() => 0)).toBe('AAAAAA');
+  });
+  it('adds the reference to the pre-filled text and reads it back', () => {
+    const text = linkPrefill('Hi, I saw your poster', 'K7PX2M');
+    expect(text).toBe('Hi, I saw your poster' + String.fromCharCode(10, 10) + 'Ref: K7PX2M');
+    expect(extractLinkRef(text)).toEqual({ code: 'K7PX2M', body: 'Hi, I saw your poster' });
+  });
+  it('tolerates edits to the reference line', () => {
+    expect(extractLinkRef('hello ref k7px2m').code).toBe('K7PX2M');
+    expect(extractLinkRef('Ref:K7PX2M').body).toBeNull();
+    expect(extractLinkRef('Ref #K7PX2M please call').body).toBe('please call');
+  });
+  it('ignores text that only looks like a reference', () => {
+    expect(extractLinkRef('preference: none').code).toBeNull();
+    expect(extractLinkRef('Ref: K7PX2M9').code).toBeNull();
+    expect(extractLinkRef('Ref: K0PX2M').code).toBeNull();
+    expect(extractLinkRef(null)).toEqual({ code: null, body: null });
+  });
+  it('builds a wa.me link', () => {
+    expect(waMeUrl('+91 98765 43210', 'Hi & bye')).toBe('https://wa.me/919876543210?text=Hi%20%26%20bye');
   });
 });

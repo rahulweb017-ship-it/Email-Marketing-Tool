@@ -31,6 +31,7 @@ import { formRouter, publicFormRouter } from './modules/forms/forms.controller.j
 import { socialRouter } from './modules/social/social.controller.js';
 import { whatsappRouter } from './modules/whatsapp/whatsapp.controller.js';
 import { whatsappWebhookRouter } from './modules/whatsapp/whatsapp.webhook.js';
+import { whatsappLinkPublicRouter } from './modules/whatsapp/whatsapp-links.public.js';
 import { voiceRouter } from './modules/voice/voice.controller.js';
 import { voiceWebhookRouter } from './modules/voice/voice.webhook.js';
 import { mediaRouter } from './modules/media/media.controller.js';
@@ -115,6 +116,7 @@ app.get('/api/v1/confirm/:token', async (req, res) => {
 app.use('/', trackingRouter);
 app.use('/', webhookRouter);
 app.use('/', whatsappWebhookRouter);
+app.use('/', whatsappLinkPublicRouter);
 app.use('/', voiceWebhookRouter);
 app.use('/', leadsWebhookRouter);
 

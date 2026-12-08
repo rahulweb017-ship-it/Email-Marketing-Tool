@@ -139,3 +139,31 @@ export type SendMessageInput = z.infer<typeof sendMessageSchema>;
 export type ReplyInput = z.infer<typeof replySchema>;
 export type CampaignInput = z.infer<typeof campaignSchema>;
 export type CreateTemplateInput = z.infer<typeof createTemplateSchema>;
+
+// ─── Click-to-WhatsApp links ───
+
+export const linkWidgetSchema = z.object({
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/).default('#25D366'),
+  position: z.enum(['right', 'left']).default('right'),
+  /** Speech bubble next to the button; empty = no bubble */
+  greeting: z.string().max(200).default('Hi! How can we help you?'),
+  button_text: z.string().max(40).default('Chat on WhatsApp'),
+  /** Seconds before the greeting bubble pops up */
+  delay_sec: z.number().int().min(0).max(120).default(3),
+});
+
+export const linkSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  account_id: z.string().uuid(),
+  message: z.string().trim().min(1).max(500),
+  list_id: z.string().uuid().nullable().optional(),
+  tag_id: z.string().uuid().nullable().optional(),
+  record_consent: z.boolean().default(true),
+  welcome_message: z.string().trim().max(1000).nullable().optional(),
+  widget: linkWidgetSchema.default({}),
+  is_active: z.boolean().default(true),
+});
+export const updateLinkSchema = linkSchema.partial();
+
+export type LinkInput = z.infer<typeof linkSchema>;
+export type LinkWidget = z.infer<typeof linkWidgetSchema>;

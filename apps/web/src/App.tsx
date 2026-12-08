@@ -40,6 +40,7 @@ import WhatsAppCampaignsPage from './pages/whatsapp/WhatsAppCampaignsPage';
 import WhatsAppCampaignDetailPage from './pages/whatsapp/WhatsAppCampaignDetailPage';
 import WhatsAppTemplatesPage from './pages/whatsapp/WhatsAppTemplatesPage';
 import WhatsAppAIPage from './pages/whatsapp/WhatsAppAIPage';
+import WhatsAppLinksPage from './pages/whatsapp/WhatsAppLinksPage';
 import VoiceDashboardPage from './pages/voice/VoiceDashboardPage';
 import VoiceCallsPage from './pages/voice/VoiceCallsPage';
 import VoiceCallDetailPage from './pages/voice/VoiceCallDetailPage';
@@ -189,6 +190,7 @@ export default function App() {
                 <Route path="/whatsapp" element={<WhatsAppDashboardPage />} />
                 <Route path="/whatsapp/inbox" element={<WhatsAppInboxPage />} />
                 <Route path="/whatsapp/campaigns" element={<WhatsAppCampaignsPage />} />
+                <Route path="/whatsapp/links" element={<WhatsAppLinksPage />} />
                 <Route path="/whatsapp/campaigns/:id" element={<WhatsAppCampaignDetailPage />} />
                 <Route path="/whatsapp/templates" element={<WhatsAppTemplatesPage />} />
                 <Route path="/whatsapp/accounts" element={<WhatsAppAccountsPage />} />

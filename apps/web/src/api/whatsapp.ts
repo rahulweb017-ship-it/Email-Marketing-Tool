@@ -305,3 +305,48 @@ export function formatPhone(e164: string | null | undefined): string {
   const m = e164.match(/^\+91(\d{5})(\d{5})$/);
   return m ? `+91 ${m[1]} ${m[2]}` : e164;
 }
+
+// ─── Click-to-WhatsApp links ───
+
+export interface WaLinkWidget {
+  color: string;
+  position: 'right' | 'left';
+  greeting: string;
+  button_text: string;
+  delay_sec: number;
+}
+
+export interface WaLink {
+  id: string;
+  name: string;
+  code: string;
+  account_id: string;
+  account_name: string;
+  account_phone: string | null;
+  account_provider: WaProvider;
+  account_status: WaAccountStatus;
+  message: string;
+  list_id: string | null;
+  list_name: string | null;
+  tag_id: string | null;
+  tag_name: string | null;
+  record_consent: boolean;
+  welcome_message: string | null;
+  widget: WaLinkWidget;
+  is_active: boolean;
+  stat_clicks: number;
+  stat_chats: number;
+  stat_new_contacts: number;
+  created_at: string;
+  /** Public short link, widget <script> tag and the text WhatsApp opens with */
+  url: string;
+  widget_snippet: string;
+  prefill: string;
+}
+
+export type WaLinkBody = Pick<WaLink, 'name' | 'account_id' | 'message' | 'list_id' | 'tag_id' | 'record_consent' | 'welcome_message' | 'widget' | 'is_active'>;
+
+export const listWaLinks = () => api.get<{ data: WaLink[] }>('/whatsapp/links').then((r) => r.data.data);
+export const createWaLink = (body: WaLinkBody) => api.post<WaLink>('/whatsapp/links', body).then((r) => r.data);
+export const updateWaLink = (id: string, body: Partial<WaLinkBody>) => api.patch<WaLink>(`/whatsapp/links/${id}`, body).then((r) => r.data);
+export const deleteWaLink = (id: string) => api.delete(`/whatsapp/links/${id}`);

@@ -10,6 +10,8 @@ const apiProxy = {
   '/api': api,
   '^/t/': api,
   '^/r/': api,
+  // Click-to-WhatsApp short links and the embeddable chat widget
+  '^/w/': api,
   '/webhooks': api,
   '/media': api,
   // Live call audio (telephony provider WebSocket) is served by the voice gateway process.

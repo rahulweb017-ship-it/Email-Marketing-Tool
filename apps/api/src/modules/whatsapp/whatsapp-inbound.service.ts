@@ -5,7 +5,8 @@ import { safeQueueAdd } from '../../shared/utils/queue-helper.js';
 import { parseMetaWebhook, type InboundEvent } from './whatsapp-webhook-parser.js';
 import { createNotification } from '../notifications/notification.service.js';
 import { decryptCredentials, markWhatsAppExists, maybeCompleteCampaign, pauseAccount, upsertConversation } from './whatsapp.shared.js';
-import { DEFAULT_STOP_KEYWORDS, isStopMessage, matchButtonReply, shouldAdvanceStatus, wantsHuman, DEFAULT_HANDOFF_KEYWORDS } from './whatsapp.utils.js';
+import { attributeLinkChat } from './whatsapp-links.service.js';
+import { DEFAULT_STOP_KEYWORDS, extractLinkRef, isStopMessage, matchButtonReply, shouldAdvanceStatus, wantsHuman, DEFAULT_HANDOFF_KEYWORDS } from './whatsapp.utils.js';
 
 export type { InboundEvent } from './whatsapp-webhook-parser.js';
 
@@ -43,6 +44,9 @@ async function handleMessage(event: Extract<InboundEvent, { kind: 'message' }>) 
 
   const conversation = await upsertConversation(account.org_id, account.id, event.from, { profile_name: event.profile_name });
   const receivedAt = new Date(event.timestamp || Date.now());
+  // A chat opened from a click-to-WhatsApp link carries "Ref: CODE"; keep the text without it
+  const ref = extractLinkRef(event.body);
+  if (ref.code) event = { ...event, body: ref.body };
 
   // Did this reply come after a campaign message with no reply yet? Count it once.
   const lastOut = await db('whatsapp_messages')
@@ -82,6 +86,10 @@ async function handleMessage(event: Extract<InboundEvent, { kind: 'message' }>) 
   // They wrote to us, so the number is on WhatsApp
   await markWhatsAppExists(account.org_id, [event.from], true);
   await recordReply(conversation.id, event.body ?? null, receivedAt);
+  const welcomed = ref.code ? await attributeLinkChat(account, conversation, ref.code).catch((err) => {
+    console.error(`[wa-link] attribution failed for ${ref.code}: ${err.message}`);
+    return false;
+  }) : false;
 
   const aiSettings = typeof account.ai_settings === 'string' ? JSON.parse(account.ai_settings) : (account.ai_settings || {});
   const stopKeywords: string[] = aiSettings.stop_keywords?.length ? aiSettings.stop_keywords : DEFAULT_STOP_KEYWORDS;
@@ -109,7 +117,8 @@ async function handleMessage(event: Extract<InboundEvent, { kind: 'message' }>) 
     return;
   }
 
-  if (account.ai_enabled && !conversation.ai_paused && conversation.status !== 'needs_human' && event.body) {
+  // The link's welcome reply already answered this message; the AI picks up from the next one
+  if (!welcomed && account.ai_enabled && !conversation.ai_paused && conversation.status !== 'needs_human' && event.body) {
     await safeQueueAdd(whatsappAiQueue, 'auto-reply', { conversation_id: conversation.id, message_id: message.id }, {
       jobId: `ai-${message.id}`, delay: 3000, removeOnComplete: 1000, removeOnFail: 1000,
     });
