@@ -96,7 +96,7 @@ export interface WaMessage {
   media: { type: string; url?: string; filename?: string } | null;
   status: string;
   error: string | null;
-  sent_by: 'user' | 'campaign' | 'ai' | 'api' | 'system' | 'automation' | 'bot' | null;
+  sent_by: 'user' | 'campaign' | 'ai' | 'api' | 'system' | 'automation' | 'bot' | 'store' | 'cart' | null;
   campaign_id: string | null;
   created_at: string;
   sent_at: string | null;
@@ -410,3 +410,146 @@ export function simpleReplyFlow(text: string, media?: BotMedia): BotFlow {
     edges: [{ id: 'e-start-reply', source: 'start', target: 'reply', sourceHandle: 'next' }],
   };
 }
+
+// ─── Shopify / WooCommerce stores ───
+
+export type StorePlatform = 'shopify' | 'woocommerce';
+
+export interface StoreTemplateChoice { template_id?: string | null; variable_mapping: Record<string, string> }
+
+export interface StoreCodSettings extends StoreTemplateChoice {
+  enabled: boolean;
+  message: string;
+  confirm_label: string;
+  cancel_label: string;
+  confirmed_reply: string;
+  cancelled_reply: string;
+  reminder_after_hours: number;
+  update_store: boolean;
+  cancel_in_store: boolean;
+}
+
+export interface StoreCartStep extends StoreTemplateChoice { delay_minutes: number; message: string }
+
+export interface StoreSettings {
+  cod: StoreCodSettings;
+  cart: { enabled: boolean; steps: StoreCartStep[]; min_total: number };
+  default_country: string;
+}
+
+export interface WaStore {
+  id: string;
+  platform: StorePlatform;
+  name: string;
+  shop_url: string;
+  account_id: string | null;
+  account_name: string | null;
+  account_phone: string | null;
+  account_provider: WaProvider | null;
+  account_status: WaAccountStatus | null;
+  settings: StoreSettings;
+  is_active: boolean;
+  webhook_url: string;
+  webhook_secret: string | null;
+  has_webhook_secret: boolean;
+  has_api_credentials: boolean;
+  last_event_at: string | null;
+  last_error: string | null;
+  stat_cod_sent: number;
+  stat_cod_confirmed: number;
+  stat_cod_cancelled: number;
+  stat_cart_reminded: number;
+  stat_cart_recovered: number;
+  stat_recovered_value: number;
+  created_at: string;
+}
+
+export interface WaStoreBody {
+  platform?: StorePlatform;
+  name: string;
+  shop_url: string;
+  account_id: string | null;
+  webhook_secret?: string;
+  api_key?: string;
+  api_secret?: string;
+  settings: StoreSettings;
+  is_active: boolean;
+}
+
+export interface WaStoreOrder {
+  id: string;
+  order_number: string | null;
+  is_test: boolean;
+  customer_name: string | null;
+  phone_e164: string | null;
+  total: number | null;
+  currency: string | null;
+  items: string | null;
+  cod_status: 'pending' | 'confirmed' | 'cancelled' | 'no_response' | 'not_sent';
+  note: string | null;
+  reminded_at: string | null;
+  responded_at: string | null;
+  sync_status: 'ok' | 'failed' | null;
+  sync_error: string | null;
+  created_at: string;
+}
+
+export interface WaStoreCart {
+  id: string;
+  customer_name: string | null;
+  phone_e164: string | null;
+  total: number | null;
+  currency: string | null;
+  items: string | null;
+  status: 'open' | 'reminded' | 'recovered' | 'purchased' | 'skipped';
+  skip_reason: string | null;
+  reminders_sent: number;
+  next_reminder_at: string | null;
+  purchased_at: string | null;
+  created_at: string;
+}
+
+export const listWaStores = () => api.get<{ data: WaStore[] }>('/whatsapp/stores').then((r) => r.data.data);
+export const createWaStore = (body: WaStoreBody) => api.post<WaStore>('/whatsapp/stores', body).then((r) => r.data);
+export const updateWaStore = (id: string, body: Partial<WaStoreBody>) => api.patch<WaStore>(`/whatsapp/stores/${id}`, body).then((r) => r.data);
+export const deleteWaStore = (id: string) => api.delete(`/whatsapp/stores/${id}`);
+export const getWaStoreActivity = (id: string) =>
+  api.get<{ orders: WaStoreOrder[]; carts: WaStoreCart[] }>(`/whatsapp/stores/${id}/activity`).then((r) => r.data);
+export const testWaStore = (id: string, body: { phone: string; kind: 'cod' | 'cart' }) =>
+  api.post<{ sent: boolean }>(`/whatsapp/stores/${id}/test`, body).then((r) => r.data);
+
+export const STORE_VARIABLES: { key: string; label: string }[] = [
+  { key: 'first_name', label: 'First name' },
+  { key: 'order_number', label: 'Order number' },
+  { key: 'order_total', label: 'Order total' },
+  { key: 'items', label: 'Items' },
+  { key: 'store_name', label: 'Store name' },
+  { key: 'checkout_url', label: 'Checkout link (carts)' },
+];
+
+export const DEFAULT_STORE_SETTINGS: StoreSettings = {
+  cod: {
+    enabled: true,
+    message: 'Hi {{first_name|there}}, thanks for your order {{order_number}} from {{store_name}}!\n\nItems: {{items}}\nAmount to pay on delivery: {{order_total}}\n\nPlease confirm so we can ship it.',
+    confirm_label: 'Confirm order',
+    cancel_label: 'Cancel order',
+    template_id: null,
+    variable_mapping: {},
+    confirmed_reply: 'Thank you! Your order {{order_number}} is confirmed and will be shipped soon.',
+    cancelled_reply: 'Your order {{order_number}} has been cancelled. If this was a mistake, just reply here.',
+    reminder_after_hours: 6,
+    update_store: true,
+    cancel_in_store: false,
+  },
+  cart: {
+    enabled: true,
+    steps: [{
+      delay_minutes: 60,
+      message: 'Hi {{first_name|there}}, you left {{items}} in your cart at {{store_name}}. Your order of {{order_total}} is still waiting. Complete it here: {{checkout_url}}',
+      template_id: null,
+      variable_mapping: {},
+    }],
+    min_total: 0,
+  },
+  default_country: 'IN',
+};

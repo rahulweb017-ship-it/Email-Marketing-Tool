@@ -24,8 +24,11 @@ interface QueueOptions {
   buttons?: string[] | null;
   /** Chatbot menus may have up to 10 options (a list menu on Meta); everything else 3 */
   maxButtons?: number;
-  /** 'automation' is bulk traffic like 'campaign': daily cap and quiet hours apply. */
-  sentBy: 'user' | 'campaign' | 'ai' | 'api' | 'system' | 'automation' | 'bot';
+  /**
+   * 'automation' and 'cart' (abandoned-cart reminders) are bulk traffic like 'campaign': daily cap and quiet hours apply.
+   * 'store' (COD confirmations and their follow-ups) goes ahead of bulk and isn't held by the cap, but counts towards it.
+   */
+  sentBy: 'user' | 'campaign' | 'ai' | 'api' | 'system' | 'automation' | 'bot' | 'store' | 'cart';
   userId?: string | null;
   campaignId?: string | null;
   automationTraceId?: string | null;

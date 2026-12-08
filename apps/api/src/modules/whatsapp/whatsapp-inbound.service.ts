@@ -7,6 +7,7 @@ import { createNotification } from '../notifications/notification.service.js';
 import { decryptCredentials, markWhatsAppExists, maybeCompleteCampaign, pauseAccount, upsertConversation } from './whatsapp.shared.js';
 import { attributeLinkChat } from './whatsapp-links.service.js';
 import { handleBotMessage } from './whatsapp-bots.service.js';
+import { handleStoreReply } from './whatsapp-stores.service.js';
 import { DEFAULT_STOP_KEYWORDS, extractLinkRef, isStopMessage, matchButtonReply, shouldAdvanceStatus, wantsHuman, DEFAULT_HANDOFF_KEYWORDS } from './whatsapp.utils.js';
 
 export type { InboundEvent } from './whatsapp-webhook-parser.js';
@@ -94,6 +95,14 @@ async function handleMessage(event: Extract<InboundEvent, { kind: 'message' }>) 
 
   const aiSettings = typeof account.ai_settings === 'string' ? JSON.parse(account.ai_settings) : (account.ai_settings || {});
   const stopKeywords: string[] = aiSettings.stop_keywords?.length ? aiSettings.stop_keywords : DEFAULT_STOP_KEYWORDS;
+
+  // The answer to a COD "please confirm your order" question. Checked before STOP: "cancel" there cancels
+  // the order, it isn't an unsubscribe. (A plain "STOP" isn't an answer, so it still opts out below.)
+  const storeHandled = await handleStoreReply(account, conversation, event.body ?? null).catch((err) => {
+    console.error(`[wa-store] conversation ${conversation.id}: ${err.message}`);
+    return false;
+  });
+  if (storeHandled) return;
 
   if (isStopMessage(event.body, stopKeywords)) {
     await handleOptOut(account, conversation, lastOut?.campaign_id ?? null);

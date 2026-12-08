@@ -5,8 +5,9 @@ import {
   aiTestSchema, campaignSchema, composeSchema, createAccountSchema, createTemplateSchema, knowledgeSchema,
   replySchema, saveContactSchema, scheduleCampaignSchema, sendMessageSchema, teachSchema, testCampaignSchema,
   updateAccountSchema, updateCampaignSchema, updateConversationSchema, linkSchema, updateLinkSchema,
-  botSchema, updateBotSchema, botSimulateSchema,
+  botSchema, updateBotSchema, botSimulateSchema, storeSchema, updateStoreSchema, storeTestSchema,
 } from './whatsapp.schema.js';
+import * as stores from './whatsapp-stores.service.js';
 import * as bots from './whatsapp-bots.service.js';
 import type { BotFlow } from './whatsapp-bot.engine.js';
 import * as links from './whatsapp-links.service.js';
@@ -21,6 +22,32 @@ export const whatsappRouter = Router();
 whatsappRouter.use(authenticate, checkTenantStatus, requireFeature('whatsapp'));
 
 const org = (req: any): string => req.user!.org_id!;
+
+// ─── Shopify / WooCommerce stores ───
+
+whatsappRouter.get('/stores', async (req, res, next) => {
+  try { res.json({ data: await stores.listStores(org(req)) }); } catch (err) { next(err); }
+});
+
+whatsappRouter.post('/stores', requireRole('admin'), async (req, res, next) => {
+  try { res.status(201).json(await stores.createStore(org(req), storeSchema.parse(req.body))); } catch (err) { next(err); }
+});
+
+whatsappRouter.patch('/stores/:id', requireRole('admin'), async (req, res, next) => {
+  try { res.json(await stores.updateStore(org(req), String(req.params.id), updateStoreSchema.parse(req.body))); } catch (err) { next(err); }
+});
+
+whatsappRouter.delete('/stores/:id', requireRole('admin'), async (req, res, next) => {
+  try { await stores.deleteStore(org(req), String(req.params.id)); res.status(204).end(); } catch (err) { next(err); }
+});
+
+whatsappRouter.get('/stores/:id/activity', async (req, res, next) => {
+  try { res.json(await stores.storeActivity(org(req), String(req.params.id))); } catch (err) { next(err); }
+});
+
+whatsappRouter.post('/stores/:id/test', async (req, res, next) => {
+  try { res.json(await stores.sendStoreTest(org(req), String(req.params.id), storeTestSchema.parse(req.body))); } catch (err) { next(err); }
+});
 
 // ─── Keyword replies and chatbots ───
 

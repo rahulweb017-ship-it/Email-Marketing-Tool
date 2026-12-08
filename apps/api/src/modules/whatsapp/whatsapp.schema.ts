@@ -216,3 +216,80 @@ export const botSimulateSchema = z.object({
 });
 
 export type BotInput = z.infer<typeof botSchema>;
+
+// ─── Shopify / WooCommerce stores ───
+
+const storeTemplateFields = {
+  /** Meta numbers: the approved template to send instead of the text (outside the 24-hour window only templates go out) */
+  template_id: z.string().uuid().nullable().optional(),
+  /** {"1": "first_name", "2": "order_number"} or "=literal" */
+  variable_mapping: z.record(z.string().regex(/^\d{1,2}$/), z.string().max(200)).default({}),
+};
+
+export const DEFAULT_COD_MESSAGE = 'Hi {{first_name|there}}, thanks for your order {{order_number}} from {{store_name}}!\n\n'
+  + 'Items: {{items}}\nAmount to pay on delivery: {{order_total}}\n\nPlease confirm so we can ship it.';
+
+export const storeCodSchema = z.object({
+  enabled: z.boolean().default(true),
+  message: z.string().trim().min(1).max(1000).default(DEFAULT_COD_MESSAGE),
+  confirm_label: z.string().trim().min(1).max(20).default('Confirm order'),
+  cancel_label: z.string().trim().min(1).max(20).default('Cancel order'),
+  ...storeTemplateFields,
+  confirmed_reply: z.string().trim().max(1000).default('Thank you! Your order {{order_number}} is confirmed and will be shipped soon.'),
+  cancelled_reply: z.string().trim().max(1000).default('Your order {{order_number}} has been cancelled. If this was a mistake, just reply here.'),
+  /** Ask once more after this many hours without an answer (0 = don't) */
+  reminder_after_hours: z.number().int().min(0).max(48).default(6),
+  /** Tag the order (Shopify) or add an order note (WooCommerce) with the customer's answer */
+  update_store: z.boolean().default(true),
+  /** Cancel the order in the store when the customer cancels */
+  cancel_in_store: z.boolean().default(false),
+});
+
+export const DEFAULT_CART_MESSAGE = 'Hi {{first_name|there}}, you left {{items}} in your cart at {{store_name}}. '
+  + 'Your order of {{order_total}} is still waiting. Complete it here: {{checkout_url}}';
+
+export const storeCartStepSchema = z.object({
+  delay_minutes: z.number().int().min(15).max(10_080),
+  message: z.string().trim().min(1).max(1000),
+  ...storeTemplateFields,
+});
+
+export const storeCartSchema = z.object({
+  enabled: z.boolean().default(true),
+  steps: z.array(storeCartStepSchema).min(1).max(3)
+    .default([{ delay_minutes: 60, message: DEFAULT_CART_MESSAGE }])
+    .refine((steps) => steps.every((s, i) => i === 0 || s.delay_minutes > steps[i - 1].delay_minutes), 'Each reminder must come later than the one before'),
+  /** Skip carts below this value */
+  min_total: z.number().min(0).max(10_000_000).default(0),
+});
+
+export const storeSettingsSchema = z.object({
+  cod: storeCodSchema.default({}),
+  cart: storeCartSchema.default({}),
+  /** Country for phone numbers typed without a country code */
+  default_country: z.string().length(2).toUpperCase().default('IN'),
+});
+
+export const storeSchema = z.object({
+  platform: z.enum(['shopify', 'woocommerce']),
+  name: z.string().trim().min(1).max(120),
+  shop_url: z.string().trim().min(3).max(255),
+  account_id: z.string().uuid().nullable(),
+  /** Shopify: the webhook signing key from Settings → Notifications → Webhooks. WooCommerce: generated for you. */
+  webhook_secret: z.string().trim().max(200).optional(),
+  /** Shopify Admin API access token, or WooCommerce consumer key */
+  api_key: z.string().trim().max(300).optional(),
+  /** WooCommerce consumer secret */
+  api_secret: z.string().trim().max(300).optional(),
+  settings: storeSettingsSchema.default({}),
+  is_active: z.boolean().default(true),
+});
+export const updateStoreSchema = storeSchema.omit({ platform: true }).partial();
+
+export const storeTestSchema = z.object({
+  phone: z.string().trim().min(5).max(30),
+  kind: z.enum(['cod', 'cart']),
+});
+
+export type StoreInput = z.infer<typeof storeSchema>;
+export type StoreSettings = z.infer<typeof storeSettingsSchema>;

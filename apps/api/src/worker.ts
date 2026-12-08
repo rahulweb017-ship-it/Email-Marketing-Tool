@@ -13,7 +13,7 @@ import { createEngagementScorerWorker } from './workers/engagement-scorer.worker
 import { createSocialPublisherWorker } from './workers/social-publisher.worker.js';
 import { createSocialMetricsWorker } from './workers/social-metrics.worker.js';
 import { createLeadQualifyWorker } from './workers/lead-qualify.worker.js';
-import { createWhatsAppAiWorker, createWhatsAppCampaignWorker, createWhatsAppInboundWorker } from './workers/whatsapp.worker.js';
+import { createWhatsAppAiWorker, createWhatsAppCampaignWorker, createWhatsAppInboundWorker, createWhatsAppStoreWorker } from './workers/whatsapp.worker.js';
 import { createVoiceCampaignWorker, createVoiceDialWorker, createVoiceEventsWorker, createVoicePostCallWorker } from './workers/voice.worker.js';
 
 // Worker intervals
@@ -26,6 +26,7 @@ const ENGAGEMENT_SCORING_INTERVAL_MS = 3_600_000; // 1 hour
 const SOCIAL_SCHEDULE_CHECK_INTERVAL_MS = 60_000; // 60s
 const SOCIAL_METRICS_INTERVAL_MS = 1_800_000; // 30 minutes
 const WHATSAPP_SCHEDULE_CHECK_INTERVAL_MS = 60_000; // 60s
+const WHATSAPP_STORE_TICK_INTERVAL_MS = 60_000; // 60s: COD and abandoned-cart reminders
 const VOICE_SCHEDULE_CHECK_INTERVAL_MS = 60_000; // 60s
 const VOICE_DIAL_INTERVAL_MS = 5_000; // 5s; new calls also nudge the dialer directly
 const VOICE_SWEEP_INTERVAL_MS = 60_000; // 60s
@@ -49,6 +50,7 @@ const workers = [
   createWhatsAppCampaignWorker(),
   createWhatsAppInboundWorker(),
   createWhatsAppAiWorker(),
+  createWhatsAppStoreWorker(),
   createLeadQualifyWorker(),
   createVoiceCampaignWorker(),
   createVoiceDialWorker(),
@@ -103,6 +105,10 @@ async function setupRepeatableJobs() {
   await queues.whatsappCampaign.upsertJobScheduler('check-scheduled-whatsapp', {
     every: WHATSAPP_SCHEDULE_CHECK_INTERVAL_MS,
   }, { data: {} });
+
+  await queues.whatsappStore.upsertJobScheduler('store-tick', {
+    every: WHATSAPP_STORE_TICK_INTERVAL_MS,
+  }, { data: {}, opts: { removeOnComplete: true, removeOnFail: 100 } });
 
   await queues.voiceCampaign.upsertJobScheduler('check-scheduled-voice', {
     every: VOICE_SCHEDULE_CHECK_INTERVAL_MS,
