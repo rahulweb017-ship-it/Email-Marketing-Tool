@@ -22,6 +22,8 @@ import {
 } from 'lucide-react';
 import SendWhatsAppModal from '../components/whatsapp/SendWhatsAppModal';
 import CallContactModal from '../components/voice/CallContactModal';
+import LeadMarker from '../components/leads/LeadMarker';
+import { useModules } from '../config/modules';
 import { getContactWaActivity } from '../api/whatsapp';
 import api from '../api/client';
 import { getContactConsent, grantConsent, revokeConsent } from '../api/consent';
@@ -112,6 +114,7 @@ const eventIcons: Record<string, { icon: typeof Mail; color: string }> = {
 
 export default function ContactProfilePage() {
   const { id } = useParams<{ id: string }>();
+  const leadsOn = useModules().isOn('leads');
   const navigate = useNavigate();
   const addToast = useToastStore((s) => s.addToast);
 
@@ -482,6 +485,13 @@ export default function ContactProfilePage() {
 
         {/* Right Column (1/3) */}
         <div className="space-y-6">
+          {leadsOn && (
+            <div className="bg-white rounded-xl shadow-sm p-6">
+              <h2 className="text-lg font-semibold mb-1">Lead</h2>
+              <p className="mb-3 text-sm text-gray-500">Interested in buying? Mark them hot, warm or cold, set the stage and a follow-up.</p>
+              <LeadMarker key={contact.id} contactId={contact.id} />
+            </div>
+          )}
           {/* Contact Info Card */}
           <motion.div
             initial={{ opacity: 0, y: 20 }}

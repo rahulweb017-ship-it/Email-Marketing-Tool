@@ -122,7 +122,7 @@ export const toolInputs = {
   end_call: z.object({ reason: z.string().max(300).optional() }),
   transfer_to_human: z.object({ reason: z.string().max(300).optional() }),
   update_lead: z.object({
-    status: z.enum(['contacted', 'qualified', 'unqualified']).optional(),
+    status: z.enum(['contacted', 'interested', 'lost']).optional(),
     temperature: z.enum(['hot', 'warm', 'cold']).optional(),
     notes: z.string().max(1000).optional(),
   }),
@@ -149,7 +149,7 @@ export function buildTools(agent: AgentConfig): Anthropic.Tool[] {
     tool('end_call', 'Hang up after your current sentence has been spoken. Say goodbye in the same reply before calling this.',
       { reason: { type: 'string', description: 'Why the call is ending' } }),
     tool('update_lead', 'Record what you learned about the caller: their interest level, qualification and any notes or questions to follow up on.', {
-      status: { type: 'string', enum: ['contacted', 'qualified', 'unqualified'] },
+      status: { type: 'string', enum: ['contacted', 'interested', 'lost'], description: 'interested = wants to buy or learn more, lost = not a fit or not interested' },
       temperature: { type: 'string', enum: ['hot', 'warm', 'cold'], description: 'hot = ready to buy/act, warm = interested, cold = not interested' },
       notes: { type: 'string', description: 'Facts, requests or open questions to pass to the team' },
     }),

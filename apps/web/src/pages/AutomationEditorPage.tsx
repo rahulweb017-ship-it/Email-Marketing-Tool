@@ -13,6 +13,7 @@ import { useToastStore } from '../stores/toast.store';
 import api from '../api/client';
 import { listChannels } from '../components/lists/channels';
 import { useModules } from '../config/modules';
+import { LEAD_STAGES } from '../api/leads';
 
 interface Activity {
   id: string;
@@ -89,6 +90,8 @@ function activitiesToFlow(activities: Activity[]): { nodes: Node[]; edges: Edge[
   return { nodes, edges };
 }
 
+interface AudienceState { list_id: string; segment_id: string; lead_event: '' | 'created' | 'hot' | 'stage'; lead_stage: string }
+
 export default function AutomationEditorPage() {
   const { id } = useParams<{ id: string }>();
   const { isOn } = useModules();
@@ -100,7 +103,9 @@ export default function AutomationEditorPage() {
   const [automationName, setAutomationName] = useState('');
   const [sender, setSender] = useState({ email_from: '', reply_to: '' });
   const savedSender = useRef({ email_from: '', reply_to: '' });
-  const [audience, setAudience] = useState({ list_id: '', segment_id: '' });
+  const [audience, setAudience] = useState<AudienceState>({ list_id: '', segment_id: '', lead_event: '', lead_stage: '' });
+  // Lead triggers need the Leads module (an existing one stays visible)
+  const leadsOn = isOn('leads') || !!audience.lead_event;
   const [audienceOptions, setAudienceOptions] = useState<{ lists: { id: string; name: string; channels?: unknown }[]; segments: { id: string; name: string }[] }>({ lists: [], segments: [] });
   const [nodes, setNodes, onNodesChange] = useNodesState([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
@@ -112,13 +117,16 @@ export default function AutomationEditorPage() {
 
   const memoizedNodeTypes = useMemo(() => nodeTypes, []);
 
-  const saveAudience = async (next: { list_id: string; segment_id: string }) => {
+  const saveAudience = async (next: AudienceState) => {
     if (!id) return;
     setAudience(next);
-    const target_filter = [
-      ...(next.list_id ? [{ field: 'list', operator: 'in_list', value: next.list_id }] : []),
-      ...(next.segment_id ? [{ field: 'segment', operator: 'in_segment', value: next.segment_id }] : []),
-    ];
+    // "When a lead…" is the only entry when chosen; otherwise a list and/or a segment
+    const target_filter = next.lead_event
+      ? [{ operator: 'lead_event', value: { event: next.lead_event, ...(next.lead_event === 'stage' && next.lead_stage ? { stage: next.lead_stage } : {}) } }]
+      : [
+        ...(next.list_id ? [{ field: 'list', operator: 'in_list', value: next.list_id }] : []),
+        ...(next.segment_id ? [{ field: 'segment', operator: 'in_segment', value: next.segment_id }] : []),
+      ];
     try {
       await api.patch(`/automations/${id}`, { target_filter });
       addToast('Audience saved', 'success');
@@ -151,10 +159,13 @@ export default function AutomationEditorPage() {
       const s = { email_from: data.email_from || '', reply_to: data.reply_to || '' };
       setSender(s);
       savedSender.current = s;
-      const targets: { operator: string; value: string }[] = Array.isArray(data.target_filter) ? data.target_filter : [];
+      const targets: { operator: string; value: any }[] = Array.isArray(data.target_filter) ? data.target_filter : [];
+      const leadRule = targets.find((t) => t.operator === 'lead_event')?.value;
       setAudience({
         list_id: targets.find((t) => t.operator === 'in_list')?.value || '',
         segment_id: targets.find((t) => t.operator === 'in_segment')?.value || '',
+        lead_event: leadRule?.event || '',
+        lead_stage: leadRule?.stage || '',
       });
       const activities: Activity[] = data.activities || [];
       activitiesRef.current = activities;
@@ -352,19 +363,52 @@ export default function AutomationEditorPage() {
           })}
           <div className="pt-3 border-t dark:border-gray-700 space-y-2">
             <h3 className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">Audience</h3>
-            <select aria-label="Audience list" value={audience.list_id} onChange={(e) => saveAudience({ ...audience, list_id: e.target.value })}
-              className="w-full px-2 py-1.5 text-sm border rounded-md dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100">
-              <option value="">Any list</option>
-              {audienceOptions.lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-            </select>
-            <select aria-label="Audience segment" value={audience.segment_id} onChange={(e) => saveAudience({ ...audience, segment_id: e.target.value })}
-              className="w-full px-2 py-1.5 text-sm border rounded-md dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100">
-              <option value="">No segment</option>
-              {audienceOptions.segments.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
-            <p className="text-xs text-gray-400 dark:text-gray-500">
-              {audience.list_id || audience.segment_id ? 'Matching contacts join within about 5 minutes of starting.' : 'Choose a list, a segment or both before starting.'}
-            </p>
+            {leadsOn && (
+              <select aria-label="Who joins" value={audience.lead_event ? 'lead' : 'contacts'}
+                onChange={(e) => saveAudience(e.target.value === 'lead'
+                  ? { list_id: '', segment_id: '', lead_event: 'created', lead_stage: '' }
+                  : { ...audience, lead_event: '', lead_stage: '' })}
+                className="w-full px-2 py-1.5 text-sm border rounded-md dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100">
+                <option value="contacts">Contacts in a list or segment</option>
+                <option value="lead">When a lead…</option>
+              </select>
+            )}
+            {audience.lead_event ? (
+              <>
+                <select aria-label="Lead trigger" value={audience.lead_event} onChange={(e) => saveAudience({ ...audience, lead_event: e.target.value as AudienceState['lead_event'], lead_stage: '' })}
+                  className="w-full px-2 py-1.5 text-sm border rounded-md dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100">
+                  <option value="created">…is created</option>
+                  <option value="hot">…becomes Hot</option>
+                  <option value="stage">…moves to a stage</option>
+                </select>
+                {audience.lead_event === 'stage' && (
+                  <select aria-label="Lead stage" value={audience.lead_stage} onChange={(e) => saveAudience({ ...audience, lead_stage: e.target.value })}
+                    className="w-full px-2 py-1.5 text-sm border rounded-md dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100">
+                    <option value="">Any stage</option>
+                    {LEAD_STAGES.map((st) => <option key={st.value} value={st.value}>{st.label}</option>)}
+                  </select>
+                )}
+                <p className="text-xs text-gray-400 dark:text-gray-500">
+                  The lead's contact joins as soon as it happens, once per automation. Leads without a contact get one made from their email or phone.
+                </p>
+              </>
+            ) : (
+              <>
+                <select aria-label="Audience list" value={audience.list_id} onChange={(e) => saveAudience({ ...audience, list_id: e.target.value })}
+                  className="w-full px-2 py-1.5 text-sm border rounded-md dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100">
+                  <option value="">Any list</option>
+                  {audienceOptions.lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+                </select>
+                <select aria-label="Audience segment" value={audience.segment_id} onChange={(e) => saveAudience({ ...audience, segment_id: e.target.value })}
+                  className="w-full px-2 py-1.5 text-sm border rounded-md dark:bg-gray-700 dark:border-gray-600 dark:text-gray-100">
+                  <option value="">No segment</option>
+                  {audienceOptions.segments.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                </select>
+                <p className="text-xs text-gray-400 dark:text-gray-500">
+                  {audience.list_id || audience.segment_id ? 'Matching contacts join within about 5 minutes of starting.' : 'Choose a list, a segment or both before starting.'}
+                </p>
+              </>
+            )}
             {(() => {
               const list = audienceOptions.lists.find((l) => l.id === audience.list_id);
               const hasWa = nodes.some((n) => n.type === 'whatsapp');

@@ -397,14 +397,18 @@ export async function previewMessage(orgId: string, input: {
   return { body: out.body, type: out.type };
 }
 
-export async function getCampaignMessages(orgId: string, campaignId: string, pagination: PaginationParams, status?: string) {
+export async function getCampaignMessages(orgId: string, campaignId: string, pagination: PaginationParams, status?: string, engaged?: string) {
   await getCampaign(orgId, campaignId);
   const base = db('whatsapp_messages as m').leftJoin('contacts as ct', 'ct.id', 'm.contact_id')
     .where({ 'm.org_id': orgId, 'm.campaign_id': campaignId });
   if (status) base.where('m.status', status);
+  // Who engaged: wrote back, tapped a button, or at least read it
+  if (engaged === 'replied') base.whereNotNull('m.replied_at');
+  else if (engaged === 'button') base.whereNotNull('m.button_reply');
+  else if (engaged === 'read') base.where((q) => q.whereNotNull('m.read_at').orWhereNotNull('m.replied_at'));
   const [{ count }] = await base.clone().count('m.id as count');
   const data = await base.select('m.id', 'm.phone_e164', 'm.status', 'm.error', 'm.sent_at', 'm.delivered_at', 'm.read_at',
-    'm.created_at', 'ct.first_name', 'ct.last_name', 'ct.email')
+    'm.created_at', 'm.replied_at', 'm.button_reply', 'm.contact_id', 'm.conversation_id', 'ct.first_name', 'ct.last_name', 'ct.email')
     .orderBy('m.created_at', 'asc').limit(pagination.per_page).offset(pagination.offset);
   return { data, total: Number(count) };
 }

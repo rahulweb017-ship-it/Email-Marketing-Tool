@@ -6,7 +6,9 @@ import { AppError } from '../../shared/middleware/error-handler.js';
 import { parsePagination, paginatedResponse } from '../../shared/utils/pagination.js';
 import { qualifyLead } from '../ai/leads-ai.service.js';
 import { replyToConversation } from '../whatsapp/whatsapp-messages.service.js';
-import { convertSchema, createLeadSchema, noteSchema, updateLeadSchema, whatsappReplySchema } from './leads.schema.js';
+import {
+  convertSchema, createLeadSchema, leadRulesSchema, markCampaignSchema, markLeadSchema, noteSchema, updateLeadSchema, whatsappReplySchema,
+} from './leads.schema.js';
 import * as leads from './leads.service.js';
 import { mapWebhookPayload } from './leads.utils.js';
 
@@ -16,19 +18,54 @@ leadsRouter.use(authenticate, checkTenantStatus, requireModule('leads'));
 const org = (req: any) => req.user!.org_id as string;
 const webhookUrl = (token: string) => `${env.APP_URL.replace(/\/+$/, '')}/webhooks/leads/${token}`;
 
+const q = (req: any, k: string) => (typeof req.query[k] === 'string' && req.query[k] ? String(req.query[k]) : undefined);
+const listFilters = (req: any) => ({
+  status: q(req, 'status'), source: q(req, 'source'), temperature: q(req, 'temperature'), search: q(req, 'search'),
+  owner: q(req, 'owner'), tag: q(req, 'tag'), due: q(req, 'due'), sort: q(req, 'sort'),
+});
+const idList = (v: unknown) => (typeof v === 'string' ? v.split(',') : []).map((s) => s.trim())
+  .filter((s) => /^[0-9a-f-]{36}$/i.test(s));
+
 leadsRouter.get('/', async (req, res, next) => {
   try {
     const pagination = parsePagination(req);
-    const q = (k: string) => (typeof req.query[k] === 'string' && req.query[k] ? String(req.query[k]) : undefined);
-    const { data, total } = await leads.listLeads(org(req), pagination, {
-      status: q('status'), source: q('source'), temperature: q('temperature'), search: q('search'),
-    });
+    const { data, total } = await leads.listLeads(org(req), req.user!.id, pagination, listFilters(req));
     res.json(paginatedResponse(data, total, pagination));
   } catch (err) { next(err); }
 });
 
+leadsRouter.get('/board', async (req, res, next) => {
+  try { res.json(await leads.boardLeads(org(req), req.user!.id, listFilters(req))); } catch (err) { next(err); }
+});
+
 leadsRouter.get('/stats', async (req, res, next) => {
   try { res.json(await leads.leadStats(org(req))); } catch (err) { next(err); }
+});
+
+leadsRouter.get('/team', async (req, res, next) => {
+  try { res.json({ data: await leads.listTeam(org(req)) }); } catch (err) { next(err); }
+});
+
+leadsRouter.get('/lookup', async (req, res, next) => {
+  try {
+    res.json({ data: await leads.lookupLeads(org(req), { contact_ids: idList(req.query.contact_ids), conversation_ids: idList(req.query.conversation_ids) }) });
+  } catch (err) { next(err); }
+});
+
+leadsRouter.post('/mark', async (req, res, next) => {
+  try { res.json(await leads.markLead(org(req), req.user!.id, markLeadSchema.parse(req.body))); } catch (err) { next(err); }
+});
+
+leadsRouter.post('/mark-campaign', async (req, res, next) => {
+  try { res.json(await leads.markCampaign(org(req), req.user!.id, markCampaignSchema.parse(req.body))); } catch (err) { next(err); }
+});
+
+leadsRouter.get('/rules', async (req, res, next) => {
+  try { res.json(await leads.getRules(org(req))); } catch (err) { next(err); }
+});
+
+leadsRouter.put('/rules', requireRole('admin'), async (req, res, next) => {
+  try { res.json(await leads.saveRules(org(req), leadRulesSchema.parse(req.body))); } catch (err) { next(err); }
 });
 
 leadsRouter.get('/webhook', async (req, res, next) => {

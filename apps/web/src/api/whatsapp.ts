@@ -280,9 +280,13 @@ export const testWaCampaign = (id: string, phones: string[]) =>
 export const previewWaMessage = (body: { account_id: string; template_id?: string | null; message_body?: string | null; variable_mapping?: Record<string, string> }) =>
   api.post<{ body: string | null; type: string }>('/whatsapp/campaigns/preview-message', body).then((r) => r.data);
 export const getWaCampaignStats = (id: string) =>
-  api.get<{ campaign: WaCampaign; by_status: Record<string, number>; reads_by_hour: { hour: number; count: number }[] }>(`/whatsapp/campaigns/${id}/stats`).then((r) => r.data);
-export const getWaCampaignMessages = (id: string, params: { page?: number; per_page?: number; status?: string }) =>
-  api.get<Paginated<{ id: string; phone_e164: string; status: string; error: string | null; sent_at: string | null; delivered_at: string | null; read_at: string | null; first_name: string | null; last_name: string | null }>>(`/whatsapp/campaigns/${id}/messages`, { params }).then((r) => r.data);
+  api.get<{ campaign: WaCampaign; by_status: Record<string, number>; reads_by_hour: { hour: number; count: number }[]; button_replies?: { button: string; count: number }[] }>(`/whatsapp/campaigns/${id}/stats`).then((r) => r.data);
+export const getWaCampaignMessages = (id: string, params: { page?: number; per_page?: number; status?: string; engaged?: string }) =>
+  api.get<Paginated<{
+    id: string; phone_e164: string; status: string; error: string | null; sent_at: string | null; delivered_at: string | null; read_at: string | null;
+    first_name: string | null; last_name: string | null; replied_at: string | null; button_reply: string | null;
+    contact_id: string | null; conversation_id: string | null;
+  }>>(`/whatsapp/campaigns/${id}/messages`, { params }).then((r) => r.data);
 
 // ─── Stats ───
 export const getWaOverview = (days = 30) => api.get<WaOverview>('/whatsapp/stats/overview', { params: { days } }).then((r) => r.data);

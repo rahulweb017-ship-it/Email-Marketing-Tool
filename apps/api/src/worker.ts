@@ -122,6 +122,10 @@ async function setupRepeatableJobs() {
     every: VOICE_SWEEP_INTERVAL_MS,
   }, { data: {} });
 
+  await queues.leadQualify.upsertJobScheduler('lead-follow-up', {
+    every: 5 * 60_000,
+  }, { data: {}, opts: { removeOnComplete: true, removeOnFail: 100 } });
+
   console.log('Repeatable jobs scheduled');
 }
 

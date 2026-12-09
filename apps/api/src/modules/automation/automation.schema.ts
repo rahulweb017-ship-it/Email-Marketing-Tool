@@ -2,12 +2,24 @@ import { z } from 'zod';
 
 export const createAutomationCampaignSchema = z.object({
   name: z.string().min(1).max(200),
-  // Audience: contacts subscribed to any of the lists, narrowed by every segment
-  target_filter: z.array(z.object({
-    field: z.enum(['list', 'segment']).optional(),
-    operator: z.enum(['in_list', 'in_segment']),
-    value: z.string().uuid(),
-  })).max(10).default([]),
+  // Audience: contacts subscribed to any of the lists, narrowed by every segment —
+  // or, on its own, a lead event ("when a lead is created / becomes Hot / reaches a stage")
+  target_filter: z.array(z.union([
+    z.object({
+      field: z.enum(['list', 'segment']).optional(),
+      operator: z.enum(['in_list', 'in_segment']),
+      value: z.string().uuid(),
+    }),
+    z.object({
+      operator: z.literal('lead_event'),
+      value: z.object({
+        event: z.enum(['created', 'hot', 'stage']),
+        stage: z.enum(['new', 'contacted', 'interested', 'negotiation', 'won', 'lost']).optional(),
+      }),
+    }),
+  ])).max(10).default([])
+    .refine((f) => !f.some((t) => t.operator === 'lead_event') || f.length === 1,
+      { message: 'A lead trigger is the only way into its automation: remove the lists and segments, or the lead trigger' }),
   unique_field: z.string().default('email'),
   email_from: z.string().email().nullable().optional(),
   reply_to: z.string().email().nullable().optional(),

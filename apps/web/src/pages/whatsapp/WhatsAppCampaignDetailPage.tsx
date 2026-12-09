@@ -1,14 +1,19 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Target, MessageCircle } from 'lucide-react';
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
 import { CampaignStateBadge } from '../../components/whatsapp/WaBadges';
 import Pagination from '../../components/ui/Pagination';
 import { PageLoader } from '../../components/ui/Spinner';
 import { useToastStore } from '../../stores/toast.store';
 import { apiError, formatPhone, getWaCampaignMessages, getWaCampaignStats, type WaCampaign } from '../../api/whatsapp';
+import { lookupLeads, type LeadBadge } from '../../api/leads';
+import LeadMarker from '../../components/leads/LeadMarker';
+import MarkCampaignLeadsModal from '../../components/leads/MarkCampaignLeadsModal';
+import { useModules } from '../../config/modules';
 
 const STATUS_FILTERS = ['', 'queued', 'sent', 'delivered', 'read', 'failed', 'skipped', 'cancelled'];
+const ENGAGED_FILTERS = [{ value: 'replied', label: 'Replied' }, { value: 'button', label: 'Tapped a button' }];
 
 export default function WhatsAppCampaignDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -19,16 +24,27 @@ export default function WhatsAppCampaignDetailPage() {
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState('');
+  const [engaged, setEngaged] = useState('');
+  const [buttons, setButtons] = useState<{ button: string; count: number }[]>([]);
+  const [leadBadges, setLeadBadges] = useState<Record<string, LeadBadge>>({});
+  const [markOpen, setMarkOpen] = useState(false);
+  const leadsOn = useModules().isOn('leads');
 
   const load = useCallback(async () => {
     if (!id) return;
     try {
-      const [s, m] = await Promise.all([getWaCampaignStats(id), getWaCampaignMessages(id, { page, per_page: 25, status: status || undefined })]);
+      const [s, m] = await Promise.all([getWaCampaignStats(id), getWaCampaignMessages(id, { page, per_page: 25, status: status || undefined, engaged: engaged || undefined })]);
       setCampaign(s.campaign);
+      setButtons(s.button_replies || []);
+      if (leadsOn) {
+        const conversationIds = m.data.map((r) => r.conversation_id).filter((x): x is string => !!x);
+        const badges = conversationIds.length ? await lookupLeads({ conversation_ids: conversationIds }).catch(() => []) : [];
+        setLeadBadges(Object.fromEntries(badges.filter((b) => b.conversation_id).map((b) => [b.conversation_id!, b])));
+      }
       setReadsByHour(Array.from({ length: 24 }, (_, h) => ({ hour: h, count: s.reads_by_hour.find((r) => r.hour === h)?.count || 0 })));
       setRows(m.data); setTotal(m.total);
     } catch (err) { addToast(apiError(err, 'Failed to load the report'), 'error'); }
-  }, [id, page, status, addToast]);
+  }, [id, page, status, engaged, leadsOn, addToast]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
     if (!campaign || !['sending', 'queued'].includes(campaign.state)) return;
@@ -92,11 +108,23 @@ export default function WhatsAppCampaignDetailPage() {
       <div className="bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700">
         <div className="flex flex-wrap gap-1 p-3 border-b border-gray-100 dark:border-gray-700">
           {STATUS_FILTERS.map((s) => (
-            <button key={s || 'all'} onClick={() => { setStatus(s); setPage(1); }}
-              className={`px-2.5 py-1 text-xs rounded-full ${status === s ? 'bg-green-600 text-white' : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300'}`}>
+            <button key={s || 'all'} onClick={() => { setStatus(s); setEngaged(''); setPage(1); }}
+              className={`px-2.5 py-1 text-xs rounded-full ${status === s && !engaged ? 'bg-green-600 text-white' : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300'}`}>
               {s ? s[0].toUpperCase() + s.slice(1) : 'All'}
             </button>
           ))}
+          <span className="mx-1 w-px bg-gray-200 dark:bg-gray-700" />
+          {ENGAGED_FILTERS.map((f) => (
+            <button key={f.value} onClick={() => { setEngaged(f.value); setStatus(''); setPage(1); }}
+              className={`px-2.5 py-1 text-xs rounded-full ${engaged === f.value ? 'bg-primary-600 text-white' : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300'}`}>
+              {f.label}
+            </button>
+          ))}
+          {leadsOn && (
+            <button onClick={() => setMarkOpen(true)} className="ml-auto flex items-center gap-1.5 px-3 py-1 text-xs font-medium rounded-lg border border-primary-300 text-primary-700 dark:text-primary-300 hover:bg-primary-50 dark:hover:bg-primary-900/20">
+              <Target className="h-3.5 w-3.5" /> Mark as leads…
+            </button>
+          )}
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -106,6 +134,8 @@ export default function WhatsAppCampaignDetailPage() {
                 <th className="px-4 py-2 font-medium">Status</th>
                 <th className="px-4 py-2 font-medium">Sent</th>
                 <th className="px-4 py-2 font-medium">Read</th>
+                <th className="px-4 py-2 font-medium">Reply</th>
+                {leadsOn && <th className="px-4 py-2 font-medium">Lead</th>}
               </tr>
             </thead>
             <tbody>
@@ -121,14 +151,35 @@ export default function WhatsAppCampaignDetailPage() {
                   </td>
                   <td className="px-4 py-2 text-xs text-gray-500">{r.sent_at ? new Date(r.sent_at).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' }) : '–'}</td>
                   <td className="px-4 py-2 text-xs text-gray-500">{r.read_at ? new Date(r.read_at).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' }) : '–'}</td>
+                  <td className="px-4 py-2 text-xs">
+                    {r.button_reply ? <span className="rounded-full bg-primary-50 dark:bg-primary-900/30 px-2 py-0.5 text-primary-700 dark:text-primary-200">{r.button_reply}</span>
+                      : r.replied_at ? <span className="text-gray-700 dark:text-gray-300">Replied</span> : <span className="text-gray-400">–</span>}
+                    {r.conversation_id && (r.replied_at || r.button_reply) && (
+                      <Link to={`/whatsapp/inbox?c=${r.conversation_id}`} className="ml-2 inline-flex items-center gap-0.5 text-green-600 hover:underline"><MessageCircle className="h-3 w-3" />Chat</Link>
+                    )}
+                  </td>
+                  {leadsOn && (
+                    <td className="px-4 py-2">
+                      {r.conversation_id || r.contact_id ? (
+                        <LeadMarker size="sm" conversationId={r.conversation_id} contactId={r.contact_id}
+                          campaign={{ type: 'whatsapp', id: c.id }}
+                          badge={(r.conversation_id && leadBadges[r.conversation_id]) || null}
+                          onChange={(b) => r.conversation_id && setLeadBadges((m) => ({ ...m, [r.conversation_id!]: b }))} />
+                      ) : <span className="text-xs text-gray-400">–</span>}
+                    </td>
+                  )}
                 </tr>
               ))}
-              {!rows.length && <tr><td colSpan={4} className="px-4 py-6 text-center text-sm text-gray-500">No messages with this status.</td></tr>}
+              {!rows.length && <tr><td colSpan={leadsOn ? 6 : 5} className="px-4 py-6 text-center text-sm text-gray-500">No messages here.</td></tr>}
             </tbody>
           </table>
         </div>
         <div className="p-3"><Pagination page={page} total={total} perPage={25} onPageChange={setPage} /></div>
       </div>
+      {leadsOn && (
+        <MarkCampaignLeadsModal isOpen={markOpen} onClose={() => setMarkOpen(false)} campaignType="whatsapp" campaignId={c.id}
+          buttons={buttons.map((b) => b.button)} onDone={load} />
+      )}
     </div>
   );
 }

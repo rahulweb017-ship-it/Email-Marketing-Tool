@@ -12,6 +12,8 @@ import MediaLibraryModal from '../../components/media/MediaLibraryModal';
 import { TextInput, CheckboxInput } from '../../components/ui/FormField';
 import SavedRepliesModal from '../../components/whatsapp/SavedRepliesModal';
 import RequestPaymentModal from '../../components/whatsapp/RequestPaymentModal';
+import LeadMarker from '../../components/leads/LeadMarker';
+import { useModules } from '../../config/modules';
 import { useToastStore } from '../../stores/toast.store';
 import { useAuthStore } from '../../stores/auth.store';
 import {
@@ -61,6 +63,7 @@ function Ticks({ m }: { m: WaMessage }) {
 export default function WhatsAppInboxPage() {
   const addToast = useToastStore((s) => s.addToast);
   const me = useAuthStore((s) => s.user);
+  const leadsOn = useModules().isOn('leads');
   const [params, setParams] = useSearchParams();
   const selectedId = params.get('c');
   const [filter, setFilter] = useState(params.get('status') || '');
@@ -308,6 +311,7 @@ export default function WhatsAppInboxPage() {
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                  {leadsOn && <LeadMarker key={active.id} conversationId={active.id} size="sm" />}
                   <select aria-label="Assigned to" value={active.assigned_user_id || ''} onChange={(e) => patch({ assigned_user_id: e.target.value || null })}
                     className="text-xs px-2 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-700 dark:text-gray-300 max-w-[10rem]">
                     <option value="">Unassigned</option>

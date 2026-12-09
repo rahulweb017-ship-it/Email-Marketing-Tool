@@ -30,10 +30,10 @@ export async function getAutomationCampaign(orgId: string, campaignId: string) {
   return { ...campaign, activities };
 }
 
-async function assertTargets(orgId: string, targets?: Array<{ operator: string; value: string }>) {
+async function assertTargets(orgId: string, targets?: Array<{ operator: string; value: unknown }>) {
   if (!targets?.length) return;
-  const listIds = targets.filter((t) => t.operator === 'in_list').map((t) => t.value);
-  const segmentIds = targets.filter((t) => t.operator === 'in_segment').map((t) => t.value);
+  const listIds = targets.filter((t) => t.operator === 'in_list').map((t) => String(t.value));
+  const segmentIds = targets.filter((t) => t.operator === 'in_segment').map((t) => String(t.value));
   if (listIds.length) {
     const n = await db('mailing_lists').where('org_id', orgId).whereIn('id', listIds).count('* as n').first();
     if (Number(n?.n) !== new Set(listIds).size) throw new AppError(400, 'List not found');
@@ -93,8 +93,8 @@ export async function startAutomationCampaign(orgId: string, campaignId: string)
   if (!beginActivity) throw new AppError(400, 'Campaign must have at least one "begin" activity');
 
   const targets = (typeof campaign.target_filter === 'string' ? JSON.parse(campaign.target_filter) : campaign.target_filter) || [];
-  if (!Array.isArray(targets) || !targets.some((t: { operator?: string; value?: unknown }) => (t.operator === 'in_list' || t.operator === 'in_segment') && t.value)) {
-    throw new AppError(400, 'Choose a list or segment as the audience before starting');
+  if (!Array.isArray(targets) || !targets.some((t: { operator?: string; value?: unknown }) => (t.operator === 'in_list' || t.operator === 'in_segment' || t.operator === 'lead_event') && t.value)) {
+    throw new AppError(400, 'Choose a list, segment or lead trigger as the audience before starting');
   }
 
   const waSteps = await db('automation_activities').where({ campaign_id: campaignId, activity_type: 'whatsapp' });

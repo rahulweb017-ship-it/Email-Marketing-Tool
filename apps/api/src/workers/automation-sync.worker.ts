@@ -1,8 +1,8 @@
 import { Worker, Job } from 'bullmq';
-import { v4 as uuidv4 } from 'uuid';
 import { db } from '../config/database.js';
 import { redis } from '../config/redis.js';
 import { buildSegmentQuery } from '../modules/segments/segment.service.js';
+import { enrollContact } from '../modules/automation/automation-enroll.js';
 
 /**
  * Automation Participant Sync Worker
@@ -42,6 +42,9 @@ async function syncCampaignParticipants(campaign: {
 
   // Contacts enter only through an explicit list or segment target, never "everyone in the org".
   const filters = (Array.isArray(campaign.target_filter) ? campaign.target_filter : []) as Array<{ field?: string; operator: string; value: unknown }>;
+  // Lead-triggered automations ("when a lead becomes Hot") are entered by lead events, never by this sync,
+  // which would otherwise remove those people again for not being in a list.
+  if (filters.some((f) => f.operator === 'lead_event')) return;
   const listIds = filters.filter((f) => f.operator === 'in_list' && f.value).map((f) => String(f.value));
   const segmentIds = filters.filter((f) => f.operator === 'in_segment' && f.value).map((f) => String(f.value));
   if (listIds.length === 0 && segmentIds.length === 0) return;
@@ -73,32 +76,7 @@ async function syncCampaignParticipants(campaign: {
   let newCount = 0;
   for (const contact of matchingContacts) {
     if (existingContactIds.has(contact.id)) continue;
-
-    const participantId = uuidv4();
-
-    await db.transaction(async (trx) => {
-      await trx('automation_participants').insert({
-        id: participantId,
-        campaign_id: campaign.id,
-        contact_id: contact.id,
-        state: 'running',
-        entered_at: new Date(),
-      });
-
-      // Create initial traces for all 'begin' activities
-      for (const activity of beginActivities) {
-        const scheduleDate = calculateScheduleDate(activity.interval_number, activity.interval_unit);
-        await trx('automation_traces').insert({
-          id: uuidv4(),
-          participant_id: participantId,
-          activity_id: activity.id,
-          state: 'scheduled',
-          schedule_date: scheduleDate,
-        });
-      }
-    });
-
-    newCount++;
+    if (await enrollContact(campaign.id, contact.id, beginActivities)) newCount++;
   }
 
   // Mark removed participants (contacts no longer matching filter)
@@ -147,21 +125,6 @@ async function syncCampaignParticipants(campaign: {
     });
 
     console.log(`Automation ${campaign.id}: +${newCount} participants, -${removedIds.length} removed`);
-  }
-}
-
-function calculateScheduleDate(intervalNumber: number, intervalUnit: string): Date {
-  const now = new Date();
-  switch (intervalUnit) {
-    case 'minutes': return new Date(now.getTime() + intervalNumber * 60 * 1000);
-    case 'hours': return new Date(now.getTime() + intervalNumber * 60 * 60 * 1000);
-    case 'days': return new Date(now.getTime() + intervalNumber * 24 * 60 * 60 * 1000);
-    case 'weeks': return new Date(now.getTime() + intervalNumber * 7 * 24 * 60 * 60 * 1000);
-    case 'months':
-      const d = new Date(now);
-      d.setMonth(d.getMonth() + intervalNumber);
-      return d;
-    default: return now;
   }
 }
 

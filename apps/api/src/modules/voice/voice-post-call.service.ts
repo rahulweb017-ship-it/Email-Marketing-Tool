@@ -3,7 +3,8 @@
 import { z } from 'zod/v4';
 import { db } from '../../config/database.js';
 import { generate } from '../ai/ai.client.js';
-import { queueQualification, upsertLead } from '../leads/leads.service.js';
+import { queueQualification, updateLead, upsertLead, type UpdateLeadInput } from '../leads/leads.service.js';
+import { CLOSED_STATUSES } from '../leads/leads.utils.js';
 import { incrementCallMinutes, getOrgLimits } from '../usage/usage.service.js';
 import { agentConfigFromRow } from './runtime/context.js';
 import { BROWSER_TEST_SOURCE, maybeCompleteVoiceCampaign, setCallStatus } from './voice.shared.js';
@@ -122,12 +123,28 @@ ${transcript.slice(0, 40_000)}
     });
     updates.lead_id = lead.id;
     const leadUpdates: Record<string, unknown> = { last_activity_at: new Date(), updated_at: new Date() };
-    if (temperature) leadUpdates.temperature = temperature;
     if (summary) leadUpdates.ai_summary = summary;
-    if (flags.lead_status) leadUpdates.status = flags.lead_status;
-    else if (outcome === 'do_not_call' || outcome === 'wrong_number' || outcome === 'not_interested') leadUpdates.status = 'unqualified';
-    else leadUpdates.status = db.raw(`case when status = 'new' then 'contacted' else status end`);
     await db('leads').where('id', lead.id).update(leadUpdates);
+    // Stage and temperature go through updateLead so history, automations and a hand-set temperature are respected.
+    const current = await db('leads').where('id', lead.id).first('status', 'temperature_set_by');
+    const changes: UpdateLeadInput = {};
+    const wanted = flags.lead_status === 'qualified' ? 'interested' : flags.lead_status === 'unqualified' ? 'lost' : flags.lead_status;
+    const lostOutcome = outcome === 'do_not_call' || outcome === 'wrong_number' || outcome === 'not_interested';
+    const rank: Record<string, number> = { new: 0, contacted: 1, interested: 2, negotiation: 3 };
+    if (current && !CLOSED_STATUSES.includes(current.status)) {
+      if (wanted === 'lost' || (!wanted && lostOutcome)) {
+        changes.status = 'lost';
+        changes.lost_reason = outcome === 'wrong_number' ? 'Wrong number' : outcome === 'do_not_call' ? 'Asked not to be called' : 'Not interested';
+      } else {
+        const target = wanted === 'interested' ? 'interested' : 'contacted';
+        if ((rank[current.status] ?? 0) < rank[target]) changes.status = target;
+      }
+    }
+    if (temperature && current?.temperature_set_by !== 'user') {
+      changes.temperature = temperature as 'hot' | 'warm' | 'cold';
+      changes.temperature_set_by = 'ai';
+    }
+    if (Object.keys(changes).length) await updateLead(row.org_id, null, lead.id, changes);
     await db('lead_events').insert({ lead_id: lead.id, org_id: row.org_id, type: 'call', body: message }).catch(() => undefined);
     if (!summary) await queueQualification(lead.id);
   }

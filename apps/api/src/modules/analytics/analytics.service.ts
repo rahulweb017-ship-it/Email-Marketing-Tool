@@ -151,8 +151,8 @@ async function leadsSection(orgId: string, from: Date) {
     .select(
       db.raw('COUNT(*) FILTER (WHERE created_at >= ?) AS new', [from]),
       db.raw(`COUNT(*) FILTER (WHERE created_at >= ? AND temperature = 'hot') AS hot`, [from]),
-      db.raw(`COUNT(*) FILTER (WHERE status = 'converted' AND updated_at >= ?) AS converted`, [from]),
-      db.raw(`COUNT(*) FILTER (WHERE status IN ('new','contacted','qualified')) AS open`),
+      db.raw(`COUNT(*) FILTER (WHERE status = 'won' AND won_at >= ?) AS converted`, [from]),
+      db.raw(`COUNT(*) FILTER (WHERE status IN ('new','contacted','interested','negotiation')) AS open`),
     ).first();
   const bySource = await db('leads').where('org_id', orgId).where('created_at', '>=', from)
     .select('source', db.raw('COUNT(*) AS count')).groupBy('source').orderBy('count', 'desc');

@@ -153,8 +153,12 @@ export async function getCampaignStats(orgId: string, campaignId: string) {
   const readsByHour = await db('whatsapp_messages').where('campaign_id', campaignId).whereNotNull('read_at')
     .select(db.raw(`EXTRACT(HOUR FROM read_at AT TIME ZONE 'Asia/Kolkata')::int AS hour`), db.raw('COUNT(*) AS count'))
     .groupByRaw('1').orderBy('hour');
+  // Which reply buttons people tapped
+  const buttonReplies = await db('whatsapp_messages').where('campaign_id', campaignId).whereNotNull('button_reply')
+    .groupBy('button_reply').select('button_reply', db.raw('COUNT(*) AS count')).orderBy('count', 'desc').limit(10);
   return {
     campaign,
+    button_replies: buttonReplies.map((r: any) => ({ button: String(r.button_reply), count: Number(r.count) })),
     by_status: Object.fromEntries(byStatus.map((r: any) => [r.status, Number(r.count)])),
     reads_by_hour: readsByHour.map((r: any) => ({ hour: Number(r.hour), count: Number(r.count) })),
   };

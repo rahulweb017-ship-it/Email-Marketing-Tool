@@ -213,6 +213,12 @@ analyticsRouter.get('/campaigns/:id/traces', async (req: Request, res: Response,
       query = query.where('mailing_traces.trace_status', status);
       countQuery = countQuery.where('trace_status', status);
     }
+    // Who engaged: clicked a link or opened it
+    const engaged = req.query.engaged === 'clicked' ? 'first_click_at' : req.query.engaged === 'opened' ? 'first_open_at' : null;
+    if (engaged) {
+      query = query.whereNotNull(`mailing_traces.${engaged}`);
+      countQuery = countQuery.whereNotNull(engaged);
+    }
 
     const [{ count }] = await countQuery.count('* as count');
     const data = await query

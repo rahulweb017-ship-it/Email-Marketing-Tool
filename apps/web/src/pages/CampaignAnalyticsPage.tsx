@@ -4,7 +4,7 @@ import { motion } from 'framer-motion'
 import {
   ArrowLeft, Send, Eye, MousePointerClick, AlertTriangle, UserMinus,
   ExternalLink, Monitor, Smartphone, Tablet, HelpCircle, Globe,
-  ChevronLeft, ChevronRight, Filter, Flame, Info,
+  ChevronLeft, ChevronRight, Filter, Flame, Info, Target,
 } from 'lucide-react'
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
@@ -16,6 +16,10 @@ import { useToastStore } from '../stores/toast.store'
 import { useCountUp } from '../hooks/useCountUp'
 import CampaignInsightsPanel from '../components/ai/CampaignInsightsPanel'
 import type { CampaignInsights } from '../api/ai'
+import { lookupLeads, type LeadBadge } from '../api/leads'
+import LeadMarker from '../components/leads/LeadMarker'
+import MarkCampaignLeadsModal from '../components/leads/MarkCampaignLeadsModal'
+import { useModules } from '../config/modules'
 
 interface Campaign {
   id: string
@@ -68,6 +72,7 @@ interface HeatmapData {
 
 interface Trace {
   id: string
+  contact_id: string | null
   email: string
   first_name: string
   last_name: string
@@ -171,6 +176,9 @@ export default function CampaignAnalyticsPage() {
   const [traces, setTraces] = useState<TracesResponse | null>(null)
   const [tracePage, setTracePage] = useState(1)
   const [traceFilter, setTraceFilter] = useState('')
+  const [leadBadges, setLeadBadges] = useState<Record<string, LeadBadge>>({})
+  const [markOpen, setMarkOpen] = useState(false)
+  const leadsOn = useModules().isOn('leads')
   const [activeTab, setActiveTab] = useState<'analytics' | 'heatmap'>('analytics')
   const [heatmap, setHeatmap] = useState<HeatmapData | null>(null)
   const [heatmapLoading, setHeatmapLoading] = useState(false)
@@ -229,13 +237,20 @@ export default function CampaignAnalyticsPage() {
     if (!id) return
     try {
       const params: Record<string, string | number> = { page: tracePage, per_page: 20 }
-      if (traceFilter) params.status = traceFilter
-      const { data } = await api.get(`/analytics/campaigns/${id}/traces`, { params })
+      // Opened / clicked mean "ever opened / clicked", not the latest status
+      if (traceFilter === 'opened' || traceFilter === 'clicked') params.engaged = traceFilter
+      else if (traceFilter) params.status = traceFilter
+      const { data } = await api.get<TracesResponse>(`/analytics/campaigns/${id}/traces`, { params })
       setTraces(data)
+      if (leadsOn) {
+        const contactIds = [...new Set(data.data.map((t) => t.contact_id).filter((x): x is string => !!x))]
+        const badges = contactIds.length ? await lookupLeads({ contact_ids: contactIds }).catch(() => []) : []
+        setLeadBadges(Object.fromEntries(badges.filter((b) => b.contact_id).map((b) => [b.contact_id!, b])))
+      }
     } catch {
       addToast('Failed to load recipient data', 'error')
     }
-  }, [id, tracePage, traceFilter, addToast])
+  }, [id, tracePage, traceFilter, leadsOn, addToast])
 
   const fetchHeatmap = useCallback(async () => {
     if (!id) return
@@ -556,6 +571,11 @@ export default function CampaignAnalyticsPage() {
                 <option key={opt.value} value={opt.value}>{opt.label}</option>
               ))}
             </select>
+            {leadsOn && (
+              <button onClick={() => setMarkOpen(true)} className="flex items-center gap-1.5 rounded-lg border border-primary-300 px-3 py-1.5 text-sm font-medium text-primary-700 hover:bg-primary-50">
+                <Target className="h-4 w-4" /> Mark as leads…
+              </button>
+            )}
           </div>
         </div>
 
@@ -573,6 +593,7 @@ export default function CampaignAnalyticsPage() {
                     <th className="pb-3 font-medium">Sent</th>
                     <th className="pb-3 font-medium">Opened</th>
                     <th className="pb-3 font-medium">Clicked</th>
+                    {leadsOn && <th className="pb-3 font-medium">Lead</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -598,6 +619,15 @@ export default function CampaignAnalyticsPage() {
                       <td className="py-3 text-gray-500">
                         {t.first_click_at ? new Date(t.first_click_at).toLocaleString() : '-'}
                       </td>
+                      {leadsOn && (
+                        <td className="py-3">
+                          {t.contact_id ? (
+                            <LeadMarker size="sm" contactId={t.contact_id} campaign={{ type: 'email', id: id! }}
+                              badge={leadBadges[t.contact_id] || null}
+                              onChange={(b) => setLeadBadges((m) => ({ ...m, [t.contact_id!]: b }))} />
+                          ) : '-'}
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
@@ -632,6 +662,9 @@ export default function CampaignAnalyticsPage() {
         )}
       </motion.div>
       </>
+      )}
+      {leadsOn && id && (
+        <MarkCampaignLeadsModal isOpen={markOpen} onClose={() => setMarkOpen(false)} campaignType="email" campaignId={id} onDone={fetchTraces} />
       )}
     </div>
   )

@@ -3,11 +3,20 @@
 export const LEAD_SOURCES = ['whatsapp', 'call', 'email', 'website', 'social', 'ads', 'manual', 'api'] as const;
 export type LeadSource = (typeof LEAD_SOURCES)[number];
 
-export const LEAD_STATUSES = ['new', 'contacted', 'qualified', 'unqualified', 'converted'] as const;
+/** Sales pipeline stages, in order */
+export const LEAD_STATUSES = ['new', 'contacted', 'interested', 'negotiation', 'won', 'lost'] as const;
 export type LeadStatus = (typeof LEAD_STATUSES)[number];
 
-/** Leads in these states are finished, so a new message from the same person starts a fresh lead. */
-export const CLOSED_STATUSES: LeadStatus[] = ['unqualified', 'converted'];
+/** Leads in these stages are finished, so a new message from the same person starts a fresh lead. */
+export const CLOSED_STATUSES: LeadStatus[] = ['won', 'lost'];
+export const OPEN_STATUSES: LeadStatus[] = ['new', 'contacted', 'interested', 'negotiation'];
+
+export const STAGE_LABELS: Record<LeadStatus, string> = {
+  new: 'New', contacted: 'Contacted', interested: 'Interested', negotiation: 'Negotiation', won: 'Won', lost: 'Lost',
+};
+
+export const TEMPERATURES = ['hot', 'warm', 'cold'] as const;
+export type Temperature = (typeof TEMPERATURES)[number];
 
 export interface LeadFields {
   source?: string;
@@ -71,4 +80,43 @@ export function temperatureFor(score: number): 'hot' | 'warm' | 'cold' {
   if (score >= 70) return 'hot';
   if (score >= 40) return 'warm';
   return 'cold';
+}
+
+/** The AI may set a lead's temperature unless a person chose it. */
+export function aiMayUpdateTemperature(setBy: string | null | undefined): boolean {
+  return setBy !== 'user';
+}
+
+/** A follow-up is due once its time has passed and nobody has been reminded about this time yet. */
+export function followUpDue(followUpAt: Date | string | null | undefined, notifiedAt: Date | string | null | undefined, now = new Date()): boolean {
+  if (!followUpAt) return false;
+  const due = new Date(followUpAt);
+  if (due > now) return false;
+  return !notifiedAt || new Date(notifiedAt) < due;
+}
+
+export type AudienceWho =
+  | { kind: 'replied' } | { kind: 'clicked' } | { kind: 'opened' } | { kind: 'read' } | { kind: 'button'; button: string };
+
+/**
+ * Who in a campaign to mark as leads. Email: clicked / opened (email replies aren't tracked). WhatsApp: replied / read / button:<label>.
+ * Returns null when the choice doesn't apply to that kind of campaign.
+ */
+export function parseAudienceWho(campaignType: 'email' | 'whatsapp', who: string): AudienceWho | null {
+  if (who.startsWith('button:')) {
+    const button = who.slice('button:'.length).trim();
+    return campaignType === 'whatsapp' && button ? { kind: 'button', button } : null;
+  }
+  const allowed = campaignType === 'email' ? ['clicked', 'opened'] : ['replied', 'read'];
+  return allowed.includes(who) ? { kind: who } as AudienceWho : null;
+}
+
+export type LeadTriggerEvent = { type: 'created' } | { type: 'hot' } | { type: 'stage'; stage: string };
+
+/** Does an automation's lead entry rule ({ event, stage? }) match what just happened to a lead? */
+export function matchesLeadTrigger(rule: unknown, event: LeadTriggerEvent): boolean {
+  const r = (rule && typeof rule === 'object' ? rule : {}) as { event?: string; stage?: string };
+  if (r.event !== event.type) return false;
+  if (event.type === 'stage') return !r.stage || r.stage === event.stage;
+  return true;
 }

@@ -5,7 +5,7 @@ import { db } from '../../config/database.js';
 import { generateTraceToken, generateUnsubscribeToken, timingSafeEqual } from '../../shared/utils/hmac.js';
 import { AppError } from '../../shared/middleware/error-handler.js';
 import { confirmSubscription } from '../lists/list.service.js';
-import { automationEventQueue } from '../../config/queue.js';
+import { automationEventQueue, leadQualifyQueue } from '../../config/queue.js';
 
 function enqueueAutomationEvent(trace: { id: string; contact_id: string; automation_trace_id?: string | null }, eventType: 'mail_opened' | 'mail_clicked') {
   if (!trace.automation_trace_id) return;
@@ -136,6 +136,11 @@ trackingRouter.get('/r/:code/m/:traceId', async (req: Request, res: Response) =>
       }
 
       if (!trace.first_click_at) enqueueAutomationEvent(trace, 'mail_clicked');
+      // Auto-capture rule "people who click become leads" is checked in the worker.
+      if (!trace.first_click_at && trace.campaign_id && trace.contact_id) {
+        leadQualifyQueue.add('capture-email-click', { trace_id: trace.id }, { jobId: `capture-click-${trace.id}`, removeOnComplete: true, removeOnFail: 100 })
+          .catch(() => {});
+      }
     }
 
     res.redirect(301, link.original_url);

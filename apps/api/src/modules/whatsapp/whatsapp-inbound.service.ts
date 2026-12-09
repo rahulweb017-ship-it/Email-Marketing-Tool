@@ -6,6 +6,7 @@ import { parseMetaWebhook, type InboundEvent } from './whatsapp-webhook-parser.j
 import { createNotification } from '../notifications/notification.service.js';
 import { decryptCredentials, markWhatsAppExists, maybeCompleteCampaign, pauseAccount, upsertConversation } from './whatsapp.shared.js';
 import { attributeLinkChat } from './whatsapp-links.service.js';
+import { autoCapture } from '../leads/leads.service.js';
 import { handleBotMessage } from './whatsapp-bots.service.js';
 import { handleStoreReply } from './whatsapp-stores.service.js';
 import { DEFAULT_STOP_KEYWORDS, extractLinkRef, isStopMessage, matchButtonReply, shouldAdvanceStatus, wantsHuman, DEFAULT_HANDOFF_KEYWORDS } from './whatsapp.utils.js';
@@ -58,9 +59,9 @@ async function handleMessage(event: Extract<InboundEvent, { kind: 'message' }>) 
   const lastIn = await db('whatsapp_messages')
     .where({ conversation_id: conversation.id, direction: 'in' })
     .orderBy('created_at', 'desc').first();
-  if (lastOut?.campaign_id && (!lastIn || new Date(lastIn.created_at) < new Date(lastOut.created_at))) {
-    await db('whatsapp_campaigns').where('id', lastOut.campaign_id).increment('stat_replied', 1);
-  }
+  const campaignReplyId: string | null = lastOut?.campaign_id && (!lastIn || new Date(lastIn.created_at) < new Date(lastOut.created_at))
+    ? lastOut.campaign_id : null;
+  if (campaignReplyId) await db('whatsapp_campaigns').where('id', campaignReplyId).increment('stat_replied', 1);
 
   const [message] = await db('whatsapp_messages').insert({
     org_id: account.org_id,
@@ -87,7 +88,7 @@ async function handleMessage(event: Extract<InboundEvent, { kind: 'message' }>) 
   });
   // They wrote to us, so the number is on WhatsApp
   await markWhatsAppExists(account.org_id, [event.from], true);
-  await recordReply(conversation.id, event.body ?? null, receivedAt);
+  const tapped = await recordReply(conversation.id, event.body ?? null, receivedAt);
   const welcomed = ref.code ? await attributeLinkChat(account, conversation, ref.code).catch((err) => {
     console.error(`[wa-link] attribution failed for ${ref.code}: ${err.message}`);
     return false;
@@ -112,6 +113,14 @@ async function handleMessage(event: Extract<InboundEvent, { kind: 'message' }>) 
     const handled = await handleOptIn(account, conversation);
     if (handled) return;
   }
+
+  // Auto-capture rules: people who reply to a campaign, or tap one of its buttons, become leads.
+  const capture = tapped?.campaign_id
+    ? autoCapture(account.org_id, 'wa_button', { campaign_type: 'whatsapp', campaign_id: tapped.campaign_id, conversation_id: conversation.id, detail: tapped.button, message: event.body })
+    : campaignReplyId
+      ? autoCapture(account.org_id, 'wa_reply', { campaign_type: 'whatsapp', campaign_id: campaignReplyId, conversation_id: conversation.id, message: event.body })
+      : null;
+  await capture?.catch((err) => console.error(`[leads] auto-capture failed for ${conversation.id}: ${err.message}`));
 
   if (event.body) {
     // Smart inbox labels: at most one classification per conversation every two minutes.
@@ -156,7 +165,7 @@ const DELIVERED_STATUSES = ['sent', 'delivered', 'read'];
  * Mark which of our messages this reply answers (for "replied" branches in automations), and which
  * reply button it picked, by tap, number or typed text.
  */
-async function recordReply(conversationId: string, body: string | null, at: Date) {
+async function recordReply(conversationId: string, body: string | null, at: Date): Promise<{ campaign_id: string | null; button: string } | null> {
   const since = new Date(at.getTime() - REPLY_WINDOW_MS);
   const recent = () => db('whatsapp_messages')
     .where({ conversation_id: conversationId, direction: 'out' })
@@ -175,8 +184,10 @@ async function recordReply(conversationId: string, body: string | null, at: Date
     if (choice) {
       await db('whatsapp_messages').where('id', withButtons.id)
         .update({ button_reply: choice.slice(0, 100), replied_at: withButtons.replied_at || at });
+      return { campaign_id: withButtons.campaign_id ?? null, button: choice.slice(0, 100) };
     }
   }
+  return null;
 }
 
 export async function flagNeedsHuman(account: any, conversation: any, reason: string) {

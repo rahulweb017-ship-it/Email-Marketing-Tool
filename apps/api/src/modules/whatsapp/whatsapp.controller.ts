@@ -395,7 +395,7 @@ whatsappRouter.get('/campaigns/:id/stats', async (req, res, next) => {
 whatsappRouter.get('/campaigns/:id/messages', async (req, res, next) => {
   try {
     const pagination = parsePagination(req);
-    const { data, total } = await campaigns.getCampaignMessages(org(req), String(req.params.id), pagination, req.query.status as string | undefined);
+    const { data, total } = await campaigns.getCampaignMessages(org(req), String(req.params.id), pagination, req.query.status as string | undefined, req.query.engaged as string | undefined);
     res.json(paginatedResponse(data, total, pagination));
   } catch (err) { next(err); }
 });
