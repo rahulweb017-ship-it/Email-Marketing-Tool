@@ -16,20 +16,23 @@ import CommandPalette from './CommandPalette';
 import ImpersonationBanner from './ImpersonationBanner';
 import PageIntro from './help/PageIntro';
 import WelcomeGuide from './help/WelcomeGuide';
+import ModuleGate from './ModuleGate';
 import { useHelpStore } from './help/helpData';
+import { useModules, type ModuleKey } from '../config/modules';
 
-const navGroups: { title: string; items: { path: string; labelKey: string; icon: typeof LayoutDashboard; hint: string }[] }[] = [
+// `module`: hidden when the organization switched that module off (Settings → Modules)
+const navGroups: { title: string; items: { path: string; labelKey: string; icon: typeof LayoutDashboard; hint: string; module?: ModuleKey }[] }[] = [
   {
     title: 'Overview',
     items: [
       { path: '/', labelKey: 'nav.dashboard', icon: LayoutDashboard, hint: 'Your results at a glance' },
-      { path: '/copilot', labelKey: 'nav.copilot', icon: Sparkles, hint: 'Ask AI to help you' },
+      { path: '/copilot', labelKey: 'nav.copilot', icon: Sparkles, hint: 'Ask AI to help you', module: 'copilot' },
     ],
   },
   {
     title: 'Audience',
     items: [
-      { path: '/leads', labelKey: 'nav.leads', icon: Inbox, hint: 'New enquiries, AI-scored' },
+      { path: '/leads', labelKey: 'nav.leads', icon: Inbox, hint: 'New enquiries, AI-scored', module: 'leads' },
       { path: '/contacts', labelKey: 'nav.contacts', icon: Users, hint: 'Everyone you can message' },
       { path: '/lists', labelKey: 'nav.lists', icon: ListChecks, hint: 'Fixed groups of contacts' },
       { path: '/segments', labelKey: 'nav.segments', icon: Filter, hint: 'Auto-updating smart groups' },
@@ -38,18 +41,18 @@ const navGroups: { title: string; items: { path: string; labelKey: string; icon:
   {
     title: 'Email',
     items: [
-      { path: '/campaigns', labelKey: 'nav.campaigns', icon: Send, hint: 'Send emails to many people' },
-      { path: '/templates', labelKey: 'nav.templates', icon: FileText, hint: 'Reusable email designs' },
-      { path: '/automations', labelKey: 'nav.automations', icon: Workflow, hint: 'Emails that send themselves' },
-      { path: '/transactional', labelKey: 'nav.transactional', icon: Zap, hint: 'Receipts, resets via API' },
+      { path: '/campaigns', labelKey: 'nav.campaigns', icon: Send, hint: 'Send emails to many people', module: 'email' },
+      { path: '/templates', labelKey: 'nav.templates', icon: FileText, hint: 'Reusable email designs', module: 'email' },
+      { path: '/automations', labelKey: 'nav.automations', icon: Workflow, hint: 'Emails that send themselves', module: 'automations' },
+      { path: '/transactional', labelKey: 'nav.transactional', icon: Zap, hint: 'Receipts, resets via API', module: 'email' },
     ],
   },
   {
     title: 'Channels',
     items: [
-      { path: '/whatsapp', labelKey: 'nav.whatsapp', icon: MessageCircle, hint: 'Campaigns and customer chat' },
-      { path: '/calls', labelKey: 'nav.calls', icon: PhoneCall, hint: 'AI phone calls in Hindi, English & more' },
-      { path: '/social', labelKey: 'nav.social', icon: Share2, hint: 'Schedule social posts' },
+      { path: '/whatsapp', labelKey: 'nav.whatsapp', icon: MessageCircle, hint: 'Campaigns and customer chat', module: 'whatsapp' },
+      { path: '/calls', labelKey: 'nav.calls', icon: PhoneCall, hint: 'AI phone calls in Hindi, English & more', module: 'voice' },
+      { path: '/social', labelKey: 'nav.social', icon: Share2, hint: 'Schedule social posts', module: 'social' },
     ],
   },
   {
@@ -75,6 +78,7 @@ const themeOptions = [
 export default function Layout({ children }: { children: React.ReactNode }) {
   const location = useLocation();
   const { user, logout } = useAuthStore();
+  const { isOn } = useModules();
   const { theme, setTheme } = useThemeStore();
   const { t, i18n } = useTranslation();
   const { tipsOn, setTipsOn } = useHelpStore();
@@ -145,7 +149,10 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         </div>
 
         <nav className="flex-1 overflow-y-auto px-3 pb-4">
-          {navGroups.map((group) => (
+          {navGroups
+            .map((group) => ({ ...group, items: group.items.filter((item) => isOn(item.module)) }))
+            .filter((group) => group.items.length > 0)
+            .map((group) => (
             <div key={group.title} className="mt-4 first:mt-1">
               <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500">{group.title}</p>
               <div className="space-y-0.5">
@@ -289,7 +296,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             className="p-8"
           >
             <PageIntro pathname={location.pathname} />
-            {children}
+            <ModuleGate>{children}</ModuleGate>
           </motion.div>
         </AnimatePresence>
       </main>

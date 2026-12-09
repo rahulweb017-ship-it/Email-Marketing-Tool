@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { authenticate, checkTenantStatus, requireFeature, requireRole } from '../auth/auth.middleware.js';
+import { authenticate, checkTenantStatus, requireFeature, requireModule, requireRole } from '../auth/auth.middleware.js';
 import { parsePagination, paginatedResponse } from '../../shared/utils/pagination.js';
 import {
   aiTestSchema, campaignSchema, composeSchema, createAccountSchema, createTemplateSchema, knowledgeSchema,
@@ -22,7 +22,7 @@ import * as aiService from './whatsapp-ai.service.js';
 
 export const whatsappRouter = Router();
 
-whatsappRouter.use(authenticate, checkTenantStatus, requireFeature('whatsapp'));
+whatsappRouter.use(authenticate, checkTenantStatus, requireFeature('whatsapp'), requireModule('whatsapp'));
 
 const org = (req: any): string => req.user!.org_id!;
 

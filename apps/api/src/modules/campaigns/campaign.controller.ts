@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import type { Request, Response, NextFunction } from 'express';
-import { authenticate, checkTenantStatus } from '../auth/auth.middleware.js';
+import { authenticate, checkTenantStatus, requireModule } from '../auth/auth.middleware.js';
 import { createCampaignSchema, updateCampaignSchema, sendTestSchema } from './campaign.schema.js';
 import * as campaignService from './campaign.service.js';
 import { parsePagination, paginatedResponse } from '../../shared/utils/pagination.js';
@@ -9,7 +9,7 @@ import { db } from '../../config/database.js';
 import { AppError } from '../../shared/middleware/error-handler.js';
 
 export const campaignRouter = Router();
-campaignRouter.use(authenticate, checkTenantStatus);
+campaignRouter.use(authenticate, checkTenantStatus, requireModule('email'));
 
 /** GET /api/v1/campaigns */
 campaignRouter.get('/', async (req: Request, res: Response, next: NextFunction) => {

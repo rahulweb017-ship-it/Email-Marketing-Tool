@@ -1,4 +1,5 @@
 import { db } from '../../config/database.js';
+import { getOrgLimits } from '../usage/usage.service.js';
 import { HUB_TZ, dayKeys, mergeRecent, rate, zeroFillDaily, type RecentItem } from './analytics.utils.js';
 
 const n = (v: unknown) => Number(v ?? 0) || 0;
@@ -296,24 +297,28 @@ async function recentSection(orgId: string) {
 export async function getHub(orgId: string, days: number) {
   const to = new Date();
   const from = new Date(to.getTime() - days * 86_400_000);
+  // Sections for switched-off modules aren't computed (the dashboard hides them)
+  const modules = (await getOrgLimits(orgId).catch(() => null))?.modules;
+  const on = (key: 'email' | 'whatsapp' | 'social' | 'leads' | 'automations' | 'voice') => modules?.[key]?.enabled !== false;
+  const skip = async () => null;
   const [contacts, email, transactional, whatsapp, social, leads, automations, calls, daily, recent] = await Promise.all([
     safe('contacts', () => contactsSection(orgId, from)),
-    safe('email', () => emailSection(orgId, from)),
-    safe('transactional', () => transactionalSection(orgId, from)),
-    safe('whatsapp', () => whatsappSection(orgId, from)),
-    safe('social', () => socialSection(orgId, from)),
-    safe('leads', () => leadsSection(orgId, from)),
-    safe('automations', () => automationsSection(orgId, from)),
-    safe('calls', () => callsSection(orgId, from)),
+    on('email') ? safe('email', () => emailSection(orgId, from)) : skip(),
+    on('email') ? safe('transactional', () => transactionalSection(orgId, from)) : skip(),
+    on('whatsapp') ? safe('whatsapp', () => whatsappSection(orgId, from)) : skip(),
+    on('social') ? safe('social', () => socialSection(orgId, from)) : skip(),
+    on('leads') ? safe('leads', () => leadsSection(orgId, from)) : skip(),
+    on('automations') ? safe('automations', () => automationsSection(orgId, from)) : skip(),
+    on('voice') ? safe('calls', () => callsSection(orgId, from)) : skip(),
     safe('daily', () => dailySection(orgId, from, days)),
     safe('recent', () => recentSection(orgId)),
   ]);
   const channel_mix = [
-    { channel: 'email', messages: (email?.sent ?? 0) + (transactional?.sent ?? 0) },
-    { channel: 'whatsapp', messages: (whatsapp?.sent ?? 0) + (whatsapp?.inbound ?? 0) },
-    { channel: 'social', messages: social?.published ?? 0 },
-    { channel: 'calls', messages: calls?.answered ?? 0 },
-  ];
+    on('email') && { channel: 'email', messages: (email?.sent ?? 0) + (transactional?.sent ?? 0) },
+    on('whatsapp') && { channel: 'whatsapp', messages: (whatsapp?.sent ?? 0) + (whatsapp?.inbound ?? 0) },
+    on('social') && { channel: 'social', messages: social?.published ?? 0 },
+    on('voice') && { channel: 'calls', messages: calls?.answered ?? 0 },
+  ].filter((c): c is { channel: string; messages: number } => !!c);
   return {
     range: { days, from: from.toISOString(), to: to.toISOString() },
     contacts, email, transactional, whatsapp, social, leads, automations, calls,

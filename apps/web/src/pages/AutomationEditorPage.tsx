@@ -12,6 +12,7 @@ import { ButtonSpinner, PageLoader } from '../components/ui/Spinner';
 import { useToastStore } from '../stores/toast.store';
 import api from '../api/client';
 import { listChannels } from '../components/lists/channels';
+import { useModules } from '../config/modules';
 
 interface Activity {
   id: string;
@@ -90,6 +91,9 @@ function activitiesToFlow(activities: Activity[]): { nodes: Node[]; edges: Edge[
 
 export default function AutomationEditorPage() {
   const { id } = useParams<{ id: string }>();
+  const { isOn } = useModules();
+  // New email / WhatsApp steps only when that module is on (existing steps stay and keep running)
+  const palette = PALETTE_ITEMS.filter((p) => (p.type !== 'email' || isOn('email')) && (p.type !== 'whatsapp' || isOn('whatsapp')));
   const navigate = useNavigate();
   const addToast = useToastStore((s) => s.addToast);
 
@@ -336,7 +340,7 @@ export default function AutomationEditorPage() {
         {/* Left palette */}
         <div className="w-56 bg-white dark:bg-gray-800 border-r dark:border-gray-700 p-4 space-y-3 flex-shrink-0 overflow-y-auto">
           <h3 className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase">Activities</h3>
-          {PALETTE_ITEMS.map((item) => {
+          {palette.map((item) => {
             const Icon = item.icon;
             return (
               <button key={item.type} onClick={() => addNode(item)}

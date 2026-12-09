@@ -45,6 +45,8 @@ import WhatsAppBotsPage from './pages/whatsapp/WhatsAppBotsPage';
 import WhatsAppStoresPage from './pages/whatsapp/WhatsAppStoresPage';
 import WhatsAppPaymentsPage from './pages/whatsapp/WhatsAppPaymentsPage';
 import PayPage from './pages/PayPage';
+import OnboardingPage from './pages/OnboardingPage';
+import ModuleGate from './components/ModuleGate';
 import WhatsAppBotEditorPage from './pages/whatsapp/WhatsAppBotEditorPage';
 import VoiceDashboardPage from './pages/voice/VoiceDashboardPage';
 import VoiceCallsPage from './pages/voice/VoiceCallsPage';
@@ -63,10 +65,21 @@ import ContactPage from './pages/site/ContactPage';
 import EnquiryPage from './pages/site/EnquiryPage';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
+  const { isAuthenticated, isLoading, user, isImpersonating } = useAuthStore();
+  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  if (isLoading || !user) return <LoadingScreen />;
+  // A new organization's admin picks modules first (a super admin looking around as them is not sent there)
+  if (user.onboarding_required && !isImpersonating) return <Navigate to="/welcome" replace />;
+  return <>{children}</>;
+}
+
+/** First-time setup: only while it's still needed, otherwise back to the dashboard. */
+function OnboardingRoute() {
   const { isAuthenticated, isLoading, user } = useAuthStore();
   if (!isAuthenticated) return <Navigate to="/login" replace />;
   if (isLoading || !user) return <LoadingScreen />;
-  return <>{children}</>;
+  if (!user.onboarding_required) return <Navigate to="/" replace />;
+  return <OnboardingPage />;
 }
 
 function SuperAdminRoute({ children }: { children: React.ReactNode }) {
@@ -126,16 +139,17 @@ export default function App() {
       <Route path="/preferences/:token" element={<PreferenceCenterPage />} />
       <Route path="/pay/:code" element={<PayPage />} />
       <Route path="/login-redirect" element={<LoginRedirect />} />
+      <Route path="/welcome" element={<OnboardingRoute />} />
 
       {/* Full-screen editors (no sidebar layout) */}
       <Route path="/templates/:id/edit" element={
-        <ProtectedRoute><TemplateEditorPage /></ProtectedRoute>
+        <ProtectedRoute><ModuleGate><TemplateEditorPage /></ModuleGate></ProtectedRoute>
       } />
       <Route path="/automations/:id/edit" element={
-        <ProtectedRoute><AutomationEditorPage /></ProtectedRoute>
+        <ProtectedRoute><ModuleGate><AutomationEditorPage /></ModuleGate></ProtectedRoute>
       } />
       <Route path="/whatsapp/bots/:id/edit" element={
-        <ProtectedRoute><WhatsAppBotEditorPage /></ProtectedRoute>
+        <ProtectedRoute><ModuleGate><WhatsAppBotEditorPage /></ModuleGate></ProtectedRoute>
       } />
 
       {/* Super Admin Routes */}

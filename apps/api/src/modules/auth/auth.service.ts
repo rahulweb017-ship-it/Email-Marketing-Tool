@@ -6,7 +6,7 @@ import { env } from '../../config/env.js';
 import { AppError } from '../../shared/middleware/error-handler.js';
 import { normalizeEmail } from '../../shared/utils/email-validator.js';
 import type { RegisterInput, LoginInput, InviteUserInput, UpdateProfileInput } from './auth.schema.js';
-import { checkUserLimit } from '../usage/usage.service.js';
+import { checkUserLimit, getOrgLimits } from '../usage/usage.service.js';
 
 const SALT_ROUNDS = 12;
 
@@ -74,7 +74,8 @@ export async function register(input: RegisterInput) {
       id: org_id,
       name: org_name,
       slug: slugify(org_name) + '-' + org_id.substring(0, 8),
-      settings: JSON.stringify({}),
+      // New orgs pick their modules on the first-time setup screen (/welcome)
+      settings: JSON.stringify({ onboarding_pending: true }),
       plan_id: defaultPlan?.id || null,
       status: 'active',
     });
@@ -266,10 +267,17 @@ export async function getProfile(userId: string) {
     const org = await db('organizations')
       .leftJoin('plans', 'plans.id', 'organizations.plan_id')
       .where('organizations.id', user.org_id)
-      .select('organizations.name as org_name', 'organizations.status as org_status', 'plans.name as plan_name', 'plans.display_name as plan_display_name')
+      .select('organizations.name as org_name', 'organizations.status as org_status', 'organizations.settings', 'plans.name as plan_name', 'plans.display_name as plan_display_name')
       .first();
     if (org) {
-      return { ...user, org_name: org.org_name, org_status: org.org_status, plan_name: org.plan_name, plan_display_name: org.plan_display_name };
+      const settings = typeof org.settings === 'string' ? JSON.parse(org.settings) : (org.settings || {});
+      const limits = await getOrgLimits(user.org_id);
+      return {
+        ...user, org_name: org.org_name, org_status: org.org_status, plan_name: org.plan_name, plan_display_name: org.plan_display_name,
+        modules: limits.modules,
+        // Only an admin can make the choice; teammates just get the result
+        onboarding_required: settings.onboarding_pending === true && user.role === 'admin',
+      };
     }
   }
 

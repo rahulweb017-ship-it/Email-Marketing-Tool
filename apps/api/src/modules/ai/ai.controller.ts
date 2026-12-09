@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { authenticate, checkTenantStatus, requireRole } from '../auth/auth.middleware.js';
+import { authenticate, checkTenantStatus, requireRole, requireModule } from '../auth/auth.middleware.js';
 import { getAiCreditUsage } from './ai.client.js';
 import { automationBuildSchema, brandProfileSchema, copilotChatSchema, copilotDraftSchema, rewriteSchema, segmentBuildSchema, socialWriteSchema, subjectLinesSchema, writeEmailSchema } from './ai.schema.js';
 import * as builders from './ai.builders.service.js';
@@ -49,11 +49,11 @@ aiRouter.post('/automation/build', async (req, res, next) => {
   try { res.status(201).json(await builders.buildAutomation(org(req), req.user!.id, automationBuildSchema.parse(req.body))); } catch (err) { next(err); }
 });
 
-aiRouter.post('/copilot', async (req, res, next) => {
+aiRouter.post('/copilot', requireModule('copilot'), async (req, res, next) => {
   try { res.json(await copilotChat(org(req), req.user!.id, copilotChatSchema.parse(req.body).messages)); } catch (err) { next(err); }
 });
 
-aiRouter.post('/copilot/draft', async (req, res, next) => {
+aiRouter.post('/copilot/draft', requireModule('copilot'), async (req, res, next) => {
   try { res.status(201).json(await createCopilotDraft(org(req), req.user!.id, copilotDraftSchema.parse(req.body))); } catch (err) { next(err); }
 });
 

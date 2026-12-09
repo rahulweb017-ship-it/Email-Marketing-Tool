@@ -4,6 +4,7 @@ import api from '../../api/client';
 import { listVoiceAgents, listVoiceNumbers, type VoiceAgent, type VoiceNumber } from '../../api/voice';
 import { apiError, listWaAccounts, listWaTemplates, templateQuickReplies, type WaAccount, type WaTemplate } from '../../api/whatsapp';
 import MediaUrlInput from '../media/MediaUrlInput';
+import { useModules } from '../../config/modules';
 
 interface Activity {
   id: string;
@@ -228,6 +229,7 @@ function ConditionConfig({ activity, onClose, onSaved, buttonOptions = [] }: Pro
 }
 
 function ActionConfig({ activity, onClose, onSaved }: Props) {
+  const { isOn } = useModules();
   const config = (activity.action_config || {}) as Record<string, unknown>;
   const [actionType, setActionType] = useState<string>((config.action_type as string) || '');
   const [tagId, setTagId] = useState<string>((config.tag_id as string) || '');
@@ -283,7 +285,8 @@ function ActionConfig({ activity, onClose, onSaved }: Props) {
         <select value={actionType} onChange={(e) => setActionType(e.target.value)}
           className="w-full text-sm border rounded-lg px-3 py-2 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-200">
           <option value="">Select action...</option>
-          {ACTION_TYPES.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}
+          {/* AI calls aren't offered when that module is off (a step that already has one keeps it) */}
+          {ACTION_TYPES.filter((a) => a.value !== 'ai_call' || isOn('voice') || actionType === 'ai_call').map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}
         </select>
       </div>
 

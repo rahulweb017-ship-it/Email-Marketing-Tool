@@ -1,6 +1,6 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
-import { authenticate, checkTenantStatus } from '../auth/auth.middleware.js';
+import { authenticate, checkTenantStatus, requireModule } from '../auth/auth.middleware.js';
 import { parsePagination, paginatedResponse } from '../../shared/utils/pagination.js';
 import {
   connectAccountSchema, createPostSchema, updatePostSchema,
@@ -50,7 +50,7 @@ socialRouter.get('/accounts/callback', async (req, res, next) => {
 });
 
 // All routes below require auth
-socialRouter.use(authenticate, checkTenantStatus);
+socialRouter.use(authenticate, checkTenantStatus, requireModule('social'));
 
 // ─── Account Routes ───
 

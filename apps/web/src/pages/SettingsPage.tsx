@@ -1,6 +1,8 @@
 import { useEffect, useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, TestTube, Trash2, Settings, Shield, ShieldCheck, FileText, Key, Webhook, Eye, Edit, ListChecks, Download, Sparkles } from 'lucide-react';
+import { Plus, TestTube, Trash2, Settings, Shield, ShieldCheck, FileText, Key, Webhook, Eye, Edit, ListChecks, Download, Sparkles, LayoutGrid } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import ModulesPanel from '../components/settings/ModulesPanel';
 import clsx from 'clsx';
 import api from '../api/client';
 import Badge from '../components/ui/Badge';
@@ -19,9 +21,10 @@ import CustomFieldsPanel from '../components/settings/CustomFieldsPanel';
 import BrandVoicePanel from '../components/ai/BrandVoicePanel';
 import { getConsentOverview, getRecentConsentChanges, exportConsent } from '../api/consent';
 
-type SettingsTab = 'providers' | 'brand-ai' | 'api-keys' | 'webhooks' | 'custom-fields' | 'consent' | 'audit';
+type SettingsTab = 'modules' | 'providers' | 'brand-ai' | 'api-keys' | 'webhooks' | 'custom-fields' | 'consent' | 'audit';
 
 const settingsTabs: { id: SettingsTab; label: string; icon: typeof Settings }[] = [
+  { id: 'modules', label: 'Modules', icon: LayoutGrid },
   { id: 'providers', label: 'Providers', icon: Shield },
   { id: 'brand-ai', label: 'Brand & AI', icon: Sparkles },
   { id: 'api-keys', label: 'API Keys', icon: Key },
@@ -50,7 +53,11 @@ const providerGradients: Record<string, string> = {
 
 export default function SettingsPage() {
   const addToast = useToastStore((s) => s.addToast);
-  const [activeTab, setActiveTab] = useState<SettingsTab>('providers');
+  const [searchParams] = useSearchParams();
+  const [activeTab, setActiveTab] = useState<SettingsTab>(() => {
+    const tab = searchParams.get('tab');
+    return settingsTabs.some((t) => t.id === tab) ? tab as SettingsTab : 'providers';
+  });
   const [configs, setConfigs] = useState<SendingConfig[]>([]);
   const [loading, setLoading] = useState(true);
   const [showAdd, setShowAdd] = useState(false);
@@ -201,6 +208,8 @@ export default function SettingsPage() {
           })}
         </nav>
       </div>
+
+      {activeTab === 'modules' && <ModulesPanel />}
 
       {/* Providers Tab */}
       {activeTab === 'providers' && (

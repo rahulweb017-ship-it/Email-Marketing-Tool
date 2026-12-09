@@ -5,6 +5,7 @@ import { redis } from '../../config/redis.js';
 import { db } from '../../config/database.js';
 import { AppError } from '../../shared/middleware/error-handler.js';
 import { getOrgLimits } from '../usage/usage.service.js';
+import { MODULES, allowedWhenOff, type ModuleKey } from '../organization/modules.config.js';
 
 export interface AuthUser {
   id: string;
@@ -114,6 +115,28 @@ export function requireFeature(feature: string) {
         return next(new AppError(402, 'This feature is not included in your plan. Upgrade to use it.'));
       }
       next();
+    } catch (err) {
+      next(err);
+    }
+  };
+}
+
+/**
+ * Blocks changes in a module the organization has switched off (Settings → Modules).
+ * Reads and stop-type actions (pause/cancel/stop…) still work, and nothing already running is touched:
+ * public webhooks, API-key sends and the workers don't go through this.
+ */
+export function requireModule(key: ModuleKey) {
+  return async (req: Request, _res: Response, next: NextFunction) => {
+    const orgId = req.user?.org_id;
+    if (!orgId || allowedWhenOff(req.method, req.path)) return next();
+    try {
+      const limits = await getOrgLimits(orgId);
+      const state = limits.modules?.[key];
+      // A module the plan doesn't include is left to requireFeature's "upgrade" message
+      if (!state || state.enabled || !state.in_plan) return next();
+      const label = MODULES.find((m) => m.key === key)?.label || key;
+      next(new AppError(403, `${label} is switched off for your organization. An admin can turn it on in Settings → Modules.`));
     } catch (err) {
       next(err);
     }

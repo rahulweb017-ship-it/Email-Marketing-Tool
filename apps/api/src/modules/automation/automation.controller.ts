@@ -1,12 +1,12 @@
 import { Router } from 'express';
 import type { Request, Response, NextFunction } from 'express';
-import { authenticate, checkTenantStatus } from '../auth/auth.middleware.js';
+import { authenticate, checkTenantStatus, requireModule } from '../auth/auth.middleware.js';
 import { createAutomationCampaignSchema, updateAutomationCampaignSchema, createActivitySchema, updateActivitySchema } from './automation.schema.js';
 import * as automationService from './automation.service.js';
 import { parsePagination, paginatedResponse } from '../../shared/utils/pagination.js';
 
 export const automationRouter = Router();
-automationRouter.use(authenticate, checkTenantStatus);
+automationRouter.use(authenticate, checkTenantStatus, requireModule('automations'));
 
 // ---- Dropdown data for activity config (must be before /:id) ----
 

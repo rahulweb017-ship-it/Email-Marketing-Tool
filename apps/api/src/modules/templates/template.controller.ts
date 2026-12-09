@@ -1,12 +1,12 @@
 import { Router } from 'express';
 import type { Request, Response, NextFunction } from 'express';
-import { authenticate, checkTenantStatus } from '../auth/auth.middleware.js';
+import { authenticate, checkTenantStatus, requireModule } from '../auth/auth.middleware.js';
 import { createTemplateSchema, updateTemplateSchema } from './template.schema.js';
 import * as templateService from './template.service.js';
 import { parsePagination, paginatedResponse } from '../../shared/utils/pagination.js';
 
 export const templateRouter = Router();
-templateRouter.use(authenticate, checkTenantStatus);
+templateRouter.use(authenticate, checkTenantStatus, requireModule('email'));
 
 /** GET /api/v1/templates */
 templateRouter.get('/', async (req: Request, res: Response, next: NextFunction) => {

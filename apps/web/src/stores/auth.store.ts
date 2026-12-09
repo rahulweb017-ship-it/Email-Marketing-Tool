@@ -11,6 +11,10 @@ interface User {
   org_name?: string;
   plan_name?: string;
   plan_display_name?: string;
+  /** From /auth/me: which app modules the org uses (Settings → Modules). Missing = all on. */
+  modules?: Record<string, { enabled: boolean; in_plan: boolean; switched_on: boolean }>;
+  /** New org whose admin hasn't done the first-time setup yet (/welcome) */
+  onboarding_required?: boolean;
 }
 
 interface AuthState {
@@ -26,7 +30,7 @@ interface AuthState {
   stopImpersonation: () => void;
 }
 
-export const useAuthStore = create<AuthState>((set) => ({
+export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   isAuthenticated: !!localStorage.getItem('access_token'),
   isLoading: !!localStorage.getItem('access_token'),
@@ -37,6 +41,8 @@ export const useAuthStore = create<AuthState>((set) => ({
     localStorage.setItem('access_token', data.access_token);
     localStorage.setItem('refresh_token', data.refresh_token);
     set({ user: data.user, isAuthenticated: true });
+    // The login response is minimal; /auth/me adds modules and the setup flag
+    await get().loadUser();
   },
 
   register: async (orgName, name, email, password) => {
@@ -44,6 +50,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     localStorage.setItem('access_token', data.access_token);
     localStorage.setItem('refresh_token', data.refresh_token);
     set({ user: data.user, isAuthenticated: true });
+    await get().loadUser();
   },
 
   logout: () => {

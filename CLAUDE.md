@@ -71,6 +71,9 @@ Plan limits are read from `plans` joined with `organizations.limits_override` (J
 
 Outbound mail in this deployment goes through Maddy MTA (`/usr/local/bin/maddy`, `/etc/maddy/maddy.conf`). DKIM keys are at `/var/lib/maddy/dkim_keys/{domain}_{selector}.key`. The deliverability queue is `/var/lib/maddy/remote_queue/`. `max_tries 1` in maddy config means **no retries** for outbound — failures are terminal.
 
+### Modules (switch on/off per org)
+`modules/organization/modules.config.ts` defines the modules (email, automations, whatsapp, voice, social, leads, copilot) and the first-time setup goals; the web copy is `apps/web/src/config/modules.ts` (keep both in step). Switched-off modules are stored as `organizations.settings.modules = { key: false }` (missing = on); a module is usable when the plan includes it (`plans.features` for whatsapp/voice) **and** it is switched on. `getOrgLimits` returns the result as `modules`, `/auth/me` passes it to the web app, and `requireModule(key)` on a router blocks changes (not reads or pause/cancel/stop) while it's off. Nothing running is stopped: webhooks, API-key sends and workers don't check it. New orgs get `settings.onboarding_pending` and their admin is sent to `/welcome` (`/api/v1/organization/onboarding`). Contacts, lists, segments and settings are always on.
+
 ### Frontend
 React 19 + react-router 7 + Zustand + Tailwind. Pages in `apps/web/src/pages/`, super-admin pages under `pages/super-admin/`. Layout components: `Layout.tsx` (tenant), `SuperAdminLayout.tsx` (system). `ImpersonationBanner.tsx` shows when a super admin is acting as a tenant user. Editors: TipTap (rich text) + GrapesJS (drag-and-drop newsletter), with React Flow for the automation builder. Path alias `@/` → `apps/web/src/`.
 

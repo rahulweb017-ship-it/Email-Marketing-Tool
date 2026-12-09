@@ -3,17 +3,20 @@ import { useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Users, Send, Workflow, MessageCircle, Sparkles, X } from 'lucide-react';
 import { useAuthStore } from '../../stores/auth.store';
+import { useModules, type ModuleKey } from '../../config/modules';
 
-const STEPS = [
+const STEPS: { icon: typeof Users; title: string; text: string; to: string; module?: ModuleKey }[] = [
   { icon: Users, title: 'Add your contacts', text: 'Import a CSV or add people one by one.', to: '/contacts' },
-  { icon: Send, title: 'Send your first email', text: 'Pick a template, choose who gets it, send.', to: '/campaigns' },
-  { icon: Workflow, title: 'Automate follow-ups', text: 'Welcome emails and reminders that run on their own.', to: '/automations' },
-  { icon: MessageCircle, title: 'Connect WhatsApp & social', text: 'Reach customers where they already are.', to: '/whatsapp' },
-  { icon: Sparkles, title: 'Ask Rabbit AI', text: 'Let AI write content and suggest what to do next.', to: '/copilot' },
+  { icon: Send, title: 'Send your first email', text: 'Pick a template, choose who gets it, send.', to: '/campaigns', module: 'email' },
+  { icon: Workflow, title: 'Automate follow-ups', text: 'Welcome emails and reminders that run on their own.', to: '/automations', module: 'automations' },
+  { icon: MessageCircle, title: 'Connect WhatsApp', text: 'Reach customers where they already are.', to: '/whatsapp', module: 'whatsapp' },
+  { icon: Sparkles, title: 'Ask Rabbit AI', text: 'Let AI write content and suggest what to do next.', to: '/copilot', module: 'copilot' },
 ];
 
 export default function WelcomeGuide() {
   const { user } = useAuthStore();
+  const { isOn } = useModules();
+  const steps = STEPS.filter((s) => isOn(s.module));
   const navigate = useNavigate();
   const storageKey = user ? `rg_welcome_seen:${user.id}` : '';
   const [open, setOpen] = useState(false);
@@ -46,7 +49,7 @@ export default function WelcomeGuide() {
               <p className="mt-1 text-sm text-primary-50">Here is how to get started. Every page also shows a short tip explaining what it does.</p>
             </div>
             <div className="space-y-1 p-4">
-              {STEPS.map((s, i) => (
+              {steps.map((s, i) => (
                 <button
                   key={s.to}
                   onClick={() => { close(); navigate(s.to); }}

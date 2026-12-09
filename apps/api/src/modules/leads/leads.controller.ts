@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { authenticate, checkTenantStatus, requireRole } from '../auth/auth.middleware.js';
+import { authenticate, checkTenantStatus, requireRole, requireModule } from '../auth/auth.middleware.js';
 import { env } from '../../config/env.js';
 import { redis } from '../../config/redis.js';
 import { AppError } from '../../shared/middleware/error-handler.js';
@@ -11,7 +11,7 @@ import * as leads from './leads.service.js';
 import { mapWebhookPayload } from './leads.utils.js';
 
 export const leadsRouter = Router();
-leadsRouter.use(authenticate, checkTenantStatus);
+leadsRouter.use(authenticate, checkTenantStatus, requireModule('leads'));
 
 const org = (req: any) => req.user!.org_id as string;
 const webhookUrl = (token: string) => `${env.APP_URL.replace(/\/+$/, '')}/webhooks/leads/${token}`;

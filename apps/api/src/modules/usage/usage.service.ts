@@ -1,6 +1,7 @@
 import { db } from '../../config/database.js';
 import { redis } from '../../config/redis.js';
 import { AppError } from '../../shared/middleware/error-handler.js';
+import { effectiveModules, type ModuleMap } from '../organization/modules.config.js';
 
 interface OrgLimits {
   max_contacts: number;
@@ -17,6 +18,8 @@ interface OrgLimits {
   max_concurrent_calls: number;
   max_voice_numbers: number;
   features: Record<string, boolean>;
+  /** Which app modules the org can use (plan) and has switched on (organizations.settings.modules) */
+  modules: ModuleMap;
 }
 
 function getCurrentPeriod(): string {
@@ -50,6 +53,7 @@ export async function getOrgLimits(orgId: string): Promise<OrgLimits> {
       'plans.max_voice_numbers',
       'plans.features',
       'organizations.limits_override',
+      'organizations.settings',
     )
     .first();
 
@@ -75,7 +79,10 @@ export async function getOrgLimits(orgId: string): Promise<OrgLimits> {
     max_concurrent_calls: overrides.max_concurrent_calls ?? org.max_concurrent_calls ?? 0,
     max_voice_numbers: overrides.max_voice_numbers ?? org.max_voice_numbers ?? 0,
     features: { ...planFeatures, ...(overrides.features || {}) },
+    modules: {} as ModuleMap,
   };
+  const settings = typeof org.settings === 'string' ? JSON.parse(org.settings) : (org.settings || {});
+  limits.modules = effectiveModules(limits.features, settings);
 
   await redis.set(cacheKey, JSON.stringify(limits), 'EX', 300); // 5 min cache
   return limits;

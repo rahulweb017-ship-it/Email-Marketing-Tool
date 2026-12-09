@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { authenticate, checkTenantStatus, requireFeature, requireRole } from '../auth/auth.middleware.js';
+import { authenticate, checkTenantStatus, requireFeature, requireRole, requireModule } from '../auth/auth.middleware.js';
 import { parsePagination, paginatedResponse } from '../../shared/utils/pagination.js';
 import {
   agentSchema, browserTestSchema, campaignSchema, createAccountSchema, numberSchema, previewVoiceSchema, startCallSchema,
@@ -15,7 +15,7 @@ import { VOICE_PROVIDERS } from './providers/index.js';
 
 export const voiceRouter = Router();
 
-voiceRouter.use(authenticate, checkTenantStatus, requireFeature('voice'));
+voiceRouter.use(authenticate, checkTenantStatus, requireFeature('voice'), requireModule('voice'));
 
 const org = (req: any): string => req.user!.org_id!;
 const id = (req: any): string => String(req.params.id);

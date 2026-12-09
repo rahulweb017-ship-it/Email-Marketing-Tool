@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import type { Request, Response, NextFunction } from 'express';
-import { authenticate, checkTenantStatus } from '../auth/auth.middleware.js';
+import { authenticate, checkTenantStatus, requireModule } from '../auth/auth.middleware.js';
 import { validateApiKey } from '../api-keys/api-key.service.js';
 import { AppError } from '../../shared/middleware/error-handler.js';
 import {
@@ -52,7 +52,7 @@ transactionalRouter.get('/templates', authenticate, checkTenantStatus, async (re
   } catch (err) { next(err); }
 });
 
-transactionalRouter.post('/templates', authenticate, checkTenantStatus, async (req: Request, res: Response, next: NextFunction) => {
+transactionalRouter.post('/templates', authenticate, checkTenantStatus, requireModule('email'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const input = createTransactionalTemplateSchema.parse(req.body);
     const template = await service.createTemplate(req.user!.org_id!, input);
@@ -60,7 +60,7 @@ transactionalRouter.post('/templates', authenticate, checkTenantStatus, async (r
   } catch (err) { next(err); }
 });
 
-transactionalRouter.patch('/templates/:id', authenticate, checkTenantStatus, async (req: Request, res: Response, next: NextFunction) => {
+transactionalRouter.patch('/templates/:id', authenticate, checkTenantStatus, requireModule('email'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const input = updateTransactionalTemplateSchema.parse(req.body);
     const template = await service.updateTemplate(req.user!.org_id!, req.params.id, input);
@@ -68,7 +68,7 @@ transactionalRouter.patch('/templates/:id', authenticate, checkTenantStatus, asy
   } catch (err) { next(err); }
 });
 
-transactionalRouter.delete('/templates/:id', authenticate, checkTenantStatus, async (req: Request, res: Response, next: NextFunction) => {
+transactionalRouter.delete('/templates/:id', authenticate, checkTenantStatus, requireModule('email'), async (req: Request, res: Response, next: NextFunction) => {
   try {
     await service.deleteTemplate(req.user!.org_id!, req.params.id);
     res.status(204).end();
