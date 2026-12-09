@@ -86,6 +86,8 @@ export interface WaConversation {
   ai_hot_lead?: boolean;
   whatsapp_opt_out?: boolean;
   within_service_window?: boolean;
+  assigned_user_id?: string | null;
+  assigned_name?: string | null;
 }
 
 export interface WaMessage {
@@ -105,6 +107,9 @@ export interface WaMessage {
   buttons?: string[] | null;
   button_reply?: string | null;
   replied_at?: string | null;
+  /** Teammate who wrote it (sent_by 'user') */
+  user_id?: string | null;
+  user_name?: string | null;
 }
 
 export interface WaCampaign {
@@ -218,14 +223,14 @@ export const deleteWaTemplate = (id: string) => api.delete(`/whatsapp/templates/
 export type WaMediaInput = { type: 'image' | 'document' | 'video'; url: string; filename?: string };
 export const sendWaMessage = (body: { account_id: string; contact_id?: string; phone?: string; body?: string; media?: WaMediaInput; template_id?: string; variable_mapping?: Record<string, string> }) =>
   api.post<WaMessage>('/whatsapp/messages', body).then((r) => r.data);
-export const listConversations = (params: { page?: number; per_page?: number; account_id?: string; status?: string; unread?: boolean; search?: string }) =>
+export const listConversations = (params: { page?: number; per_page?: number; account_id?: string; status?: string; unread?: boolean; search?: string; intent?: string; hot?: boolean; assigned?: string }) =>
   api.get<Paginated<WaConversation>>('/whatsapp/conversations', { params }).then((r) => r.data);
 export const getConversation = (id: string) => api.get<WaConversation>(`/whatsapp/conversations/${id}`).then((r) => r.data);
 export const getConversationMessages = (id: string) =>
   api.get<{ data: WaMessage[] }>(`/whatsapp/conversations/${id}/messages`, { params: { limit: 100 } }).then((r) => r.data.data);
-export const replyToConversation = (id: string, body: { body?: string; media?: WaMediaInput; template_id?: string; variable_mapping?: Record<string, string> }) =>
+export const replyToConversation = (id: string, body: { body?: string; media?: WaMediaInput; template_id?: string; variable_mapping?: Record<string, string>; saved_reply_id?: string }) =>
   api.post<WaMessage>(`/whatsapp/conversations/${id}/reply`, body).then((r) => r.data);
-export const updateConversation = (id: string, body: { status?: string; ai_paused?: boolean }) =>
+export const updateConversation = (id: string, body: { status?: string; ai_paused?: boolean; assigned_user_id?: string | null }) =>
   api.patch<WaConversation>(`/whatsapp/conversations/${id}`, body).then((r) => r.data);
 export const saveConversationContact = (id: string, body: { email?: string; first_name?: string; last_name?: string; whatsapp_consent?: boolean }) =>
   api.post<WaConversation>(`/whatsapp/conversations/${id}/save-contact`, body).then((r) => r.data);
@@ -553,3 +558,113 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   },
   default_country: 'IN',
 };
+
+// ─── Team inbox ───
+
+export interface WaTeammate { id: string; name: string | null; email: string; role: string }
+export interface WaNote {
+  id: string;
+  kind: 'note' | 'event';
+  body: string;
+  user_id: string | null;
+  user_name: string | null;
+  user_email: string | null;
+  created_at: string;
+}
+export interface WaSavedReply { id: string; shortcut: string; body: string; use_count: number; created_by: string | null }
+
+export const teammateName = (u: Pick<WaTeammate, 'name' | 'email'>) => u.name?.trim() || u.email;
+
+export const listTeam = () => api.get<{ data: WaTeammate[] }>('/whatsapp/team').then((r) => r.data.data);
+export const listNotes = (conversationId: string) =>
+  api.get<{ data: WaNote[] }>(`/whatsapp/conversations/${conversationId}/notes`).then((r) => r.data.data);
+export const addNote = (conversationId: string, body: string) =>
+  api.post<WaNote>(`/whatsapp/conversations/${conversationId}/notes`, { body }).then((r) => r.data);
+export const deleteNote = (id: string) => api.delete(`/whatsapp/notes/${id}`);
+export const listSavedReplies = () => api.get<{ data: WaSavedReply[] }>('/whatsapp/saved-replies').then((r) => r.data.data);
+export const createSavedReply = (body: { shortcut: string; body: string }) =>
+  api.post<WaSavedReply>('/whatsapp/saved-replies', body).then((r) => r.data);
+export const updateSavedReply = (id: string, body: { shortcut?: string; body?: string }) =>
+  api.patch<WaSavedReply>(`/whatsapp/saved-replies/${id}`, body).then((r) => r.data);
+export const deleteSavedReply = (id: string) => api.delete(`/whatsapp/saved-replies/${id}`);
+
+// ─── Payment links ───
+
+export type PaymentProvider = 'razorpay' | 'upi';
+export type PaymentStatus = 'created' | 'partially_paid' | 'paid' | 'expired' | 'cancelled';
+
+export interface PaymentSettings {
+  razorpay_key_id: string | null;
+  has_razorpay_secret: boolean;
+  has_webhook_secret: boolean;
+  razorpay_ready: boolean;
+  razorpay_test_mode: boolean;
+  upi_id: string | null;
+  upi_payee_name: string | null;
+  upi_ready: boolean;
+  webhook_url: string;
+  request_message: string;
+  paid_reply: string;
+  last_webhook_at: string | null;
+  last_error: string | null;
+}
+
+export interface PaymentLink {
+  id: string;
+  provider: PaymentProvider;
+  code: string;
+  url: string;
+  amount: number;
+  amount_paid: number;
+  currency: string;
+  description: string;
+  conversation_id: string | null;
+  contact_id: string | null;
+  phone_e164: string | null;
+  customer_name: string | null;
+  status: PaymentStatus;
+  paid_via: 'webhook' | 'manual' | 'refresh' | null;
+  paid_at: string | null;
+  expires_at: string | null;
+  created_at: string;
+  created_by_name?: string | null;
+  send_error?: string | null;
+}
+
+export interface PaymentStats { days: number; requested: number; requested_amount: number; paid: number; collected: number }
+
+export interface PublicPayment {
+  provider: PaymentProvider;
+  status: PaymentStatus;
+  redirect_url?: string;
+  business?: string;
+  payee?: string;
+  upi_id?: string | null;
+  amount?: number;
+  amount_label?: string;
+  description?: string;
+  reference?: string;
+  expires_at?: string | null;
+  upi_uri?: string | null;
+}
+
+export const DEFAULT_PAYMENT_MESSAGE = 'Hi {{first_name|there}}, here is your payment link for {{description}} ({{amount}}):\n{{link}}';
+
+export const formatInr = (n: number) =>
+  new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: n % 1 ? 2 : 0 }).format(n);
+
+export const getPaymentSettings = () => api.get<PaymentSettings>('/whatsapp/payments/settings').then((r) => r.data);
+export const savePaymentSettings = (body: Partial<{
+  razorpay_key_id: string; razorpay_key_secret: string; razorpay_webhook_secret: string;
+  upi_id: string; upi_payee_name: string; request_message: string; paid_reply: string;
+}>) => api.put<PaymentSettings>('/whatsapp/payments/settings', body).then((r) => r.data);
+export const listPayments = (params: { page?: number; per_page?: number; status?: string; conversation_id?: string; search?: string }) =>
+  api.get<Paginated<PaymentLink>>('/whatsapp/payments', { params }).then((r) => r.data);
+export const getPaymentStats = () => api.get<PaymentStats>('/whatsapp/payments/stats').then((r) => r.data);
+export const createPaymentLink = (body: {
+  provider: PaymentProvider; amount: number; description: string; conversation_id?: string;
+  expires_in_hours?: number; send?: boolean; message?: string;
+}) => api.post<PaymentLink>('/whatsapp/payments', body).then((r) => r.data);
+export const markPaymentPaid = (id: string) => api.post<PaymentLink>(`/whatsapp/payments/${id}/mark-paid`).then((r) => r.data);
+export const cancelPayment = (id: string) => api.post<PaymentLink>(`/whatsapp/payments/${id}/cancel`).then((r) => r.data);
+export const refreshPayment = (id: string) => api.post<PaymentLink>(`/whatsapp/payments/${id}/refresh`).then((r) => r.data);

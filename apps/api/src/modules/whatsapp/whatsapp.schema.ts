@@ -61,12 +61,65 @@ export const replySchema = z.object({
   media: mediaSchema.optional(),
   template_id: z.string().uuid().optional(),
   variable_mapping: z.record(z.string()).optional(),
+  /** Set when the text came from a saved reply, to keep the most-used ones on top */
+  saved_reply_id: z.string().uuid().optional(),
 }).refine((v) => v.body || v.media || v.template_id, { message: 'A message body, media or template is required' });
 
 export const updateConversationSchema = z.object({
   status: z.enum(['open', 'closed', 'needs_human']).optional(),
   ai_paused: z.boolean().optional(),
+  /** null = unassigned */
+  assigned_user_id: z.string().uuid().nullable().optional(),
 });
+
+// ─── Team inbox ───
+
+export const noteSchema = z.object({
+  body: z.string().trim().min(1, 'Write something first').max(4000),
+});
+
+export const savedReplySchema = z.object({
+  shortcut: z.string().trim().max(40)
+    .transform((v) => v.replace(/^\/+/, '').toLowerCase())
+    .refine((v) => /^[a-z0-9][a-z0-9_-]*$/.test(v), 'Use letters, numbers, - or _ (no spaces), e.g. price-list'),
+  body: z.string().trim().min(1, 'The reply text is empty').max(4096),
+});
+export const updateSavedReplySchema = savedReplySchema.partial();
+export type SavedReplyInput = z.infer<typeof savedReplySchema>;
+
+// ─── Payment links ───
+
+export const DEFAULT_PAYMENT_MESSAGE = 'Hi {{first_name|there}}, here is your payment link for {{description}} ({{amount}}):\n{{link}}';
+export const DEFAULT_PAID_REPLY = 'Payment of {{amount}} received. Thank you!';
+
+const optionalText = (max: number) => z.preprocess((v) => (typeof v === 'string' && !v.trim() ? null : v), z.string().trim().max(max).nullable().optional());
+
+export const paymentSettingsSchema = z.object({
+  razorpay_key_id: z.preprocess((v) => (typeof v === 'string' && !v.trim() ? null : v),
+    z.string().trim().regex(/^rzp_(live|test)_[A-Za-z0-9]+$/, 'A Razorpay key id starts with rzp_live_ or rzp_test_').nullable().optional()),
+  /** undefined keeps the saved secret, '' clears it */
+  razorpay_key_secret: z.string().trim().max(200).optional(),
+  razorpay_webhook_secret: z.string().trim().max(200).optional(),
+  upi_id: z.preprocess((v) => (typeof v === 'string' && !v.trim() ? null : v),
+    z.string().trim().regex(/^[A-Za-z0-9._-]{2,256}@[A-Za-z][A-Za-z0-9.-]{1,63}$/, 'Enter a UPI ID like yourshop@okaxis').nullable().optional()),
+  upi_payee_name: optionalText(100),
+  request_message: optionalText(1024),
+  paid_reply: optionalText(1024),
+});
+export type PaymentSettingsInput = z.infer<typeof paymentSettingsSchema>;
+
+export const paymentLinkSchema = z.object({
+  provider: z.enum(['razorpay', 'upi']),
+  amount: z.coerce.number().min(1, 'The amount must be at least ₹1').max(5_000_000),
+  description: z.string().trim().min(1, 'Say what the payment is for').max(255),
+  conversation_id: z.string().uuid().optional(),
+  /** Hours until the link stops working; Razorpay needs at least 16 minutes */
+  expires_in_hours: z.coerce.number().int().min(1).max(24 * 90).optional(),
+  /** Send the link to the chat right away (needs conversation_id) */
+  send: z.boolean().default(true),
+  message: z.string().max(1024).optional(),
+});
+export type PaymentLinkInput = z.infer<typeof paymentLinkSchema>;
 
 export const saveContactSchema = z.object({
   email: z.preprocess((v) => (typeof v === 'string' && !v.trim() ? undefined : v), z.string().email().optional()),

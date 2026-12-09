@@ -5,6 +5,7 @@ import { toE164 } from '../../shared/utils/phone.js';
 import type { PaginationParams } from '../../shared/utils/pagination.js';
 import { checkContactLimit, checkWhatsAppLimit } from '../usage/usage.service.js';
 import { getAccountRow, upsertConversation } from './whatsapp.shared.js';
+import { assignConversation, claimOnReply, countSavedReplyUse } from './whatsapp-team.service.js';
 import {
   buildTemplateParams, buttonsError, fillTemplateBody, normalizeButtons, renderMessage, templateQuickReplies, withinServiceWindow,
   type ContactLike,
@@ -142,11 +143,17 @@ export async function sendSingle(orgId: string, userId: string, input: SendMessa
 
 export async function listConversations(orgId: string, pagination: PaginationParams, filters: {
   account_id?: string; status?: string; unread?: boolean; search?: string; intent?: string; hot?: boolean;
+  /** 'me' (needs userId), 'unassigned', or a teammate's id */
+  assigned?: string; userId?: string;
 }) {
   const base = db('whatsapp_conversations as c')
     .leftJoin('contacts as ct', 'ct.id', 'c.contact_id')
     .leftJoin('whatsapp_accounts as a', 'a.id', 'c.account_id')
+    .leftJoin('users as au', 'au.id', 'c.assigned_user_id')
     .where('c.org_id', orgId);
+  if (filters.assigned === 'unassigned') base.whereNull('c.assigned_user_id');
+  else if (filters.assigned === 'me' && filters.userId) base.where('c.assigned_user_id', filters.userId);
+  else if (filters.assigned && /^[0-9a-f-]{36}$/i.test(filters.assigned)) base.where('c.assigned_user_id', filters.assigned);
   if (filters.account_id) base.where('c.account_id', filters.account_id);
   if (filters.status) base.where('c.status', filters.status);
   if (filters.unread) base.where('c.unread_count', '>', 0);
@@ -159,7 +166,8 @@ export async function listConversations(orgId: string, pagination: PaginationPar
   }
   const [{ count }] = await base.clone().count('c.id as count');
   const data = await base
-    .select('c.*', 'ct.first_name', 'ct.last_name', 'ct.email', 'a.name as account_name', 'a.provider as account_provider')
+    .select('c.*', 'ct.first_name', 'ct.last_name', 'ct.email', 'a.name as account_name', 'a.provider as account_provider',
+      db.raw("COALESCE(NULLIF(au.name, ''), au.email) as assigned_name"))
     .orderByRaw('c.last_message_at DESC NULLS LAST')
     .limit(pagination.per_page)
     .offset(pagination.offset);
@@ -170,9 +178,11 @@ export async function getConversation(orgId: string, conversationId: string) {
   const conversation = await db('whatsapp_conversations as c')
     .leftJoin('contacts as ct', 'ct.id', 'c.contact_id')
     .leftJoin('whatsapp_accounts as a', 'a.id', 'c.account_id')
+    .leftJoin('users as au', 'au.id', 'c.assigned_user_id')
     .where({ 'c.id': conversationId, 'c.org_id': orgId })
     .select('c.*', 'ct.first_name', 'ct.last_name', 'ct.email', 'ct.whatsapp_opt_out',
-      'a.name as account_name', 'a.provider as account_provider', 'a.status as account_status', 'a.ai_enabled')
+      'a.name as account_name', 'a.provider as account_provider', 'a.status as account_status', 'a.ai_enabled',
+      db.raw("COALESCE(NULLIF(au.name, ''), au.email) as assigned_name"))
     .first();
   if (!conversation) throw new AppError(404, 'Conversation not found');
   return { ...conversation, within_service_window: withinServiceWindow(conversation.last_inbound_at) };
@@ -180,10 +190,13 @@ export async function getConversation(orgId: string, conversationId: string) {
 
 export async function getConversationMessages(orgId: string, conversationId: string, opts: { before?: string; limit?: number }) {
   await getConversation(orgId, conversationId);
-  const q = db('whatsapp_messages').where({ org_id: orgId, conversation_id: conversationId })
-    .orderBy('created_at', 'desc')
+  // Teammates see who wrote each reply
+  const q = db('whatsapp_messages as m').leftJoin('users as u', 'u.id', 'm.user_id')
+    .where({ 'm.org_id': orgId, 'm.conversation_id': conversationId })
+    .select('m.*', db.raw("COALESCE(NULLIF(u.name, ''), u.email) as user_name"))
+    .orderBy('m.created_at', 'desc')
     .limit(Math.min(opts.limit || 50, 200));
-  if (opts.before) q.where('created_at', '<', opts.before);
+  if (opts.before) q.where('m.created_at', '<', opts.before);
   const rows = await q;
   await db('whatsapp_conversations').where('id', conversationId).update({ unread_count: 0 });
   return rows.reverse();
@@ -200,6 +213,8 @@ export async function replyToConversation(orgId: string, userId: string, convers
     body: input.body, media: input.media, templateId: input.template_id, variableMapping: input.variable_mapping,
     sentBy: 'user', userId,
   });
+  await claimOnReply(orgId, conversationId, userId);
+  if (input.saved_reply_id) await countSavedReplyUse(orgId, input.saved_reply_id);
   // A human replied — keep the bot out of this thread until someone turns it back on
   if (conversation.status === 'needs_human') {
     await db('whatsapp_conversations').where('id', conversationId).update({ status: 'open', updated_at: new Date() });
@@ -207,9 +222,15 @@ export async function replyToConversation(orgId: string, userId: string, convers
   return message;
 }
 
-export async function updateConversation(orgId: string, conversationId: string, input: { status?: string; ai_paused?: boolean }) {
+export async function updateConversation(orgId: string, conversationId: string, input: {
+  status?: string; ai_paused?: boolean; assigned_user_id?: string | null;
+}, actorId: string | null = null) {
   await getConversation(orgId, conversationId);
-  await db('whatsapp_conversations').where('id', conversationId).update({ ...input, updated_at: new Date() });
+  const { assigned_user_id, ...rest } = input;
+  if (assigned_user_id !== undefined) await assignConversation(orgId, conversationId, assigned_user_id, actorId);
+  if (Object.keys(rest).length) {
+    await db('whatsapp_conversations').where('id', conversationId).update({ ...rest, updated_at: new Date() });
+  }
   return getConversation(orgId, conversationId);
 }
 

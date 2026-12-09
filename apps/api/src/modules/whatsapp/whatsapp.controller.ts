@@ -6,7 +6,10 @@ import {
   replySchema, saveContactSchema, scheduleCampaignSchema, sendMessageSchema, teachSchema, testCampaignSchema,
   updateAccountSchema, updateCampaignSchema, updateConversationSchema, linkSchema, updateLinkSchema,
   botSchema, updateBotSchema, botSimulateSchema, storeSchema, updateStoreSchema, storeTestSchema,
+  noteSchema, savedReplySchema, updateSavedReplySchema, paymentSettingsSchema, paymentLinkSchema,
 } from './whatsapp.schema.js';
+import * as team from './whatsapp-team.service.js';
+import * as payments from './whatsapp-payments.service.js';
 import * as stores from './whatsapp-stores.service.js';
 import * as bots from './whatsapp-bots.service.js';
 import type { BotFlow } from './whatsapp-bot.engine.js';
@@ -22,6 +25,82 @@ export const whatsappRouter = Router();
 whatsappRouter.use(authenticate, checkTenantStatus, requireFeature('whatsapp'));
 
 const org = (req: any): string => req.user!.org_id!;
+
+// ─── Team inbox ───
+
+whatsappRouter.get('/team', async (req, res, next) => {
+  try { res.json({ data: await team.listTeam(org(req)) }); } catch (err) { next(err); }
+});
+
+whatsappRouter.get('/conversations/:id/notes', async (req, res, next) => {
+  try { res.json({ data: await team.listNotes(org(req), String(req.params.id)) }); } catch (err) { next(err); }
+});
+
+whatsappRouter.post('/conversations/:id/notes', async (req, res, next) => {
+  try { res.status(201).json(await team.addNote(org(req), String(req.params.id), req.user!.id, noteSchema.parse(req.body).body)); } catch (err) { next(err); }
+});
+
+whatsappRouter.delete('/notes/:id', async (req, res, next) => {
+  try { await team.deleteNote(org(req), String(req.params.id), req.user!); res.status(204).end(); } catch (err) { next(err); }
+});
+
+whatsappRouter.get('/saved-replies', async (req, res, next) => {
+  try { res.json({ data: await team.listSavedReplies(org(req)) }); } catch (err) { next(err); }
+});
+
+whatsappRouter.post('/saved-replies', async (req, res, next) => {
+  try { res.status(201).json(await team.createSavedReply(org(req), req.user!.id, savedReplySchema.parse(req.body))); } catch (err) { next(err); }
+});
+
+whatsappRouter.patch('/saved-replies/:id', async (req, res, next) => {
+  try { res.json(await team.updateSavedReply(org(req), String(req.params.id), updateSavedReplySchema.parse(req.body))); } catch (err) { next(err); }
+});
+
+whatsappRouter.delete('/saved-replies/:id', async (req, res, next) => {
+  try { await team.deleteSavedReply(org(req), String(req.params.id)); res.status(204).end(); } catch (err) { next(err); }
+});
+
+// ─── Payment links ───
+
+whatsappRouter.get('/payments/settings', async (req, res, next) => {
+  try { res.json(await payments.getPaymentSettings(org(req))); } catch (err) { next(err); }
+});
+
+whatsappRouter.put('/payments/settings', requireRole('admin'), async (req, res, next) => {
+  try { res.json(await payments.savePaymentSettings(org(req), paymentSettingsSchema.parse(req.body))); } catch (err) { next(err); }
+});
+
+whatsappRouter.get('/payments', async (req, res, next) => {
+  try {
+    const pagination = parsePagination(req);
+    const { data, total } = await payments.listPaymentLinks(org(req), pagination, {
+      status: typeof req.query.status === 'string' ? req.query.status : undefined,
+      conversation_id: typeof req.query.conversation_id === 'string' ? req.query.conversation_id : undefined,
+      search: typeof req.query.search === 'string' ? req.query.search : undefined,
+    });
+    res.json(paginatedResponse(data, total, pagination));
+  } catch (err) { next(err); }
+});
+
+whatsappRouter.get('/payments/stats', async (req, res, next) => {
+  try { res.json(await payments.paymentStats(org(req))); } catch (err) { next(err); }
+});
+
+whatsappRouter.post('/payments', async (req, res, next) => {
+  try { res.status(201).json(await payments.createPaymentLink(org(req), req.user!.id, paymentLinkSchema.parse(req.body))); } catch (err) { next(err); }
+});
+
+whatsappRouter.post('/payments/:id/mark-paid', async (req, res, next) => {
+  try { res.json(await payments.markPaid(org(req), String(req.params.id), req.user!.id)); } catch (err) { next(err); }
+});
+
+whatsappRouter.post('/payments/:id/cancel', async (req, res, next) => {
+  try { res.json(await payments.cancelLink(org(req), String(req.params.id), req.user!.id)); } catch (err) { next(err); }
+});
+
+whatsappRouter.post('/payments/:id/refresh', async (req, res, next) => {
+  try { res.json(await payments.refreshLink(org(req), String(req.params.id))); } catch (err) { next(err); }
+});
 
 // ─── Shopify / WooCommerce stores ───
 
@@ -182,6 +261,8 @@ whatsappRouter.get('/conversations', async (req, res, next) => {
       search: req.query.search as string | undefined,
       intent: typeof req.query.intent === 'string' ? req.query.intent : undefined,
       hot: req.query.hot === 'true',
+      assigned: typeof req.query.assigned === 'string' ? req.query.assigned : undefined,
+      userId: req.user!.id,
     });
     res.json(paginatedResponse(data, total, pagination));
   } catch (err) { next(err); }
@@ -211,7 +292,7 @@ whatsappRouter.post('/conversations/:id/reply', async (req, res, next) => {
 whatsappRouter.patch('/conversations/:id', async (req, res, next) => {
   try {
     const input = updateConversationSchema.parse(req.body);
-    res.json(await messages.updateConversation(org(req), String(req.params.id), input));
+    res.json(await messages.updateConversation(org(req), String(req.params.id), input, req.user!.id));
   } catch (err) { next(err); }
 });
 

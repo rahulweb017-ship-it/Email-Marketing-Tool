@@ -43,6 +43,8 @@ import WhatsAppAIPage from './pages/whatsapp/WhatsAppAIPage';
 import WhatsAppLinksPage from './pages/whatsapp/WhatsAppLinksPage';
 import WhatsAppBotsPage from './pages/whatsapp/WhatsAppBotsPage';
 import WhatsAppStoresPage from './pages/whatsapp/WhatsAppStoresPage';
+import WhatsAppPaymentsPage from './pages/whatsapp/WhatsAppPaymentsPage';
+import PayPage from './pages/PayPage';
 import WhatsAppBotEditorPage from './pages/whatsapp/WhatsAppBotEditorPage';
 import VoiceDashboardPage from './pages/voice/VoiceDashboardPage';
 import VoiceCallsPage from './pages/voice/VoiceCallsPage';
@@ -122,6 +124,7 @@ export default function App() {
       <Route path="/login" element={<LoginPage />} />
       <Route path="/confirm/:token" element={<ConfirmSubscriptionPage />} />
       <Route path="/preferences/:token" element={<PreferenceCenterPage />} />
+      <Route path="/pay/:code" element={<PayPage />} />
       <Route path="/login-redirect" element={<LoginRedirect />} />
 
       {/* Full-screen editors (no sidebar layout) */}
@@ -199,6 +202,7 @@ export default function App() {
                 <Route path="/whatsapp/links" element={<WhatsAppLinksPage />} />
                 <Route path="/whatsapp/bots" element={<WhatsAppBotsPage />} />
                 <Route path="/whatsapp/stores" element={<WhatsAppStoresPage />} />
+                <Route path="/whatsapp/payments" element={<WhatsAppPaymentsPage />} />
                 <Route path="/whatsapp/campaigns/:id" element={<WhatsAppCampaignDetailPage />} />
                 <Route path="/whatsapp/templates" element={<WhatsAppTemplatesPage />} />
                 <Route path="/whatsapp/accounts" element={<WhatsAppAccountsPage />} />
