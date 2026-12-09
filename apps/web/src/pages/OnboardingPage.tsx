@@ -138,7 +138,7 @@ export default function OnboardingPage() {
                     <div className="flex-1 min-w-0">
                       <div className="text-sm font-semibold text-gray-900 dark:text-gray-100">{m.label}</div>
                       <div className="text-xs text-gray-500 dark:text-gray-400">{m.description}</div>
-                      {locked && <div className="mt-1 flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400"><Lock className="h-3 w-3" /> Not in your plan</div>}
+                      {locked && <div className="mt-1 flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400"><Lock className="h-3 w-3" /> Not in your plan · you can add it after setup</div>}
                     </div>
                     <span className={clsx('mt-1 inline-flex h-5 w-9 shrink-0 rounded-full transition-colors', on ? 'bg-primary-600' : 'bg-gray-300 dark:bg-gray-600')}>
                       <span className={clsx('mt-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform', on ? 'translate-x-4' : 'translate-x-0.5')} />

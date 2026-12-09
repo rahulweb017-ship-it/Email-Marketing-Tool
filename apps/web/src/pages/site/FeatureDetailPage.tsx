@@ -27,9 +27,12 @@ export default function FeatureDetailPage() {
             <h1 className="mt-6 font-display text-4xl font-extrabold tracking-tight text-slate-900 sm:text-5xl">{feature.headline}</h1>
             <p className="mt-6 max-w-xl text-lg leading-relaxed text-slate-600">{feature.description}</p>
             <div className="mt-8 flex flex-wrap gap-3">
-              <PrimaryButton to="/register">Book a free demo</PrimaryButton>
-              <SecondaryButton to="/contact">Ask a question</SecondaryButton>
+              <PrimaryButton to="/signup">Try it free for 14 days</PrimaryButton>
+              <SecondaryButton to="/pricing">See pricing</SecondaryButton>
             </div>
+            <p className="mt-4 text-sm text-slate-500">
+              No card needed. Questions? <Link to="/register" className="font-medium text-brand-700 hover:underline">Book a free demo</Link> or <Link to="/contact" className="font-medium text-brand-700 hover:underline">ask us</Link>.
+            </p>
           </Reveal>
           <Reveal delay={0.1} className="relative mx-auto w-full max-w-md">
             <div aria-hidden className={clsx('absolute inset-0 rounded-full bg-gradient-to-br opacity-40 blur-3xl', feature.gradient)} />
@@ -68,10 +71,10 @@ export default function FeatureDetailPage() {
         <section className="px-6 py-12">
           <div className="mx-auto max-w-6xl rounded-3xl border border-slate-200 bg-gradient-to-b from-white to-transparent p-8 sm:p-10">
             <div className="flex items-center gap-3">
-              <Rocket className="h-5 w-5 text-amber-200" />
+              <Rocket className="h-5 w-5 text-amber-500" />
               <h2 className="font-display text-2xl font-bold text-slate-900">Coming next</h2>
             </div>
-            <p className="mt-2 text-sm text-slate-600">We are building these now. Ask us about early access when you book a demo.</p>
+            <p className="mt-2 text-sm text-slate-600">We are building these now. Ask us about early access.</p>
             <div className="mt-8 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
               {feature.roadmap.map((r) => (
                 <div key={r.title} className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-6">

@@ -139,7 +139,7 @@ export function PageHero({ eyebrow, title, subtitle, children }: {
   );
 }
 
-export function CtaBanner({ title = 'Ready to grow with AI?', subtitle = 'Tell us about your business and we will set up a free, personal demo.' }: {
+export function CtaBanner({ title = 'Ready to grow with AI?', subtitle = 'Try any plan free for 14 days. No card needed, and we help you set it up.' }: {
   title?: string; subtitle?: string;
 }) {
   return (
@@ -150,13 +150,14 @@ export function CtaBanner({ title = 'Ready to grow with AI?', subtitle = 'Tell u
           <h2 className="font-display text-3xl font-bold text-white sm:text-4xl">{title}</h2>
           <p className="mx-auto mt-4 max-w-xl text-brand-50">{subtitle}</p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <Link to="/register" className="group inline-flex items-center justify-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-semibold text-brand-700 shadow-lg transition hover:bg-brand-50">
-              Book a free demo <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+            <Link to="/signup" className="group inline-flex items-center justify-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-semibold text-brand-700 shadow-lg transition hover:bg-brand-50">
+              Start your free trial <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
             </Link>
-            <Link to="/contact" className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/40 px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/10">
-              Talk to us
+            <Link to="/register" className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/40 px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/10">
+              Book a free demo
             </Link>
           </div>
+          <p className="mt-5 text-xs text-brand-100">No card needed · Plans from {SITE.priceFrom} a month · Pay by UPI or bank transfer</p>
         </div>
       </Reveal>
     </section>

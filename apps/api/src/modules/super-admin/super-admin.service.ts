@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import { db } from '../../config/database.js';
 import { AppError } from '../../shared/middleware/error-handler.js';
 import { normalizeEmail } from '../../shared/utils/email-validator.js';
-import { invalidateLimitsCache, invalidateStatusCache } from '../usage/usage.service.js';
+import { getOrgLimits, invalidateLimitsCache, invalidateStatusCache } from '../usage/usage.service.js';
 import type { PaginationParams } from '../../shared/utils/pagination.js';
 import type {
   CreateTenantInput,
@@ -192,8 +192,10 @@ export async function getTenant(orgId: string) {
 
   const actualEmailsSent = Math.max(parseInt(String(emailsSent?.total || '0')), redisEmailCount);
 
+  const limits = await getOrgLimits(orgId).catch(() => null);
   return {
     ...org,
+    billing: limits?.billing ?? null,
     usage: {
       period,
       emails_sent: actualEmailsSent,
@@ -262,6 +264,12 @@ export async function updateTenant(orgId: string, input: UpdateTenantInput) {
   const updates: Record<string, unknown> = { updated_at: new Date() };
   if (input.name !== undefined) updates.name = input.name;
   if (input.plan_id !== undefined) updates.plan_id = input.plan_id;
+  if (input.addon_plan_ids !== undefined) updates.addon_plan_ids = input.addon_plan_ids;
+  if (input.plan_cycle !== undefined) updates.plan_cycle = input.plan_cycle;
+  if (input.plan_expires_at !== undefined) updates.plan_expires_at = input.plan_expires_at;
+  if (input.trial_ends_at !== undefined) updates.trial_ends_at = input.trial_ends_at;
+  // New dates: remind again before the new end
+  if (input.plan_expires_at !== undefined || input.trial_ends_at !== undefined || input.plan_cycle !== undefined) updates.plan_reminded_at = null;
   if (input.billing_email !== undefined) updates.billing_email = input.billing_email;
   if (input.limits_override !== undefined) updates.limits_override = JSON.stringify(input.limits_override);
 
@@ -325,7 +333,7 @@ export async function listPlans() {
     .groupBy('plan_id');
   const countMap = Object.fromEntries(orgCounts.map((r: any) => [r.plan_id, parseInt(String(r.count))]));
 
-  return plans.map((p: any) => ({ ...p, features: parseJsonField(p.features), org_count: countMap[p.id] || 0 }));
+  return plans.map((p: any) => ({ ...p, features: parseJsonField(p.features), highlights: parseJsonField(p.highlights) || [], org_count: countMap[p.id] || 0 }));
 }
 
 export async function createPlan(input: CreatePlanInput) {
@@ -343,6 +351,7 @@ export async function createPlan(input: CreatePlanInput) {
     id,
     ...input,
     features: JSON.stringify(input.features),
+    highlights: JSON.stringify(input.highlights),
   });
 
   const created = await db('plans').where('id', id).first();
@@ -357,7 +366,7 @@ export async function updatePlan(planId: string, input: UpdatePlanInput) {
   const updates: Record<string, unknown> = { updated_at: new Date() };
   for (const [key, value] of Object.entries(input)) {
     if (value !== undefined) {
-      updates[key] = key === 'features' ? JSON.stringify(value) : value;
+      updates[key] = key === 'features' || key === 'highlights' ? JSON.stringify(value) : value;
     }
   }
 
@@ -369,7 +378,7 @@ export async function updatePlan(planId: string, input: UpdatePlanInput) {
   await db('plans').where('id', planId).update(updates);
 
   // Invalidate limits cache for all orgs on this plan
-  const orgs = await db('organizations').where('plan_id', planId).select('id');
+  const orgs = await db('organizations').where('plan_id', planId).orWhereRaw('? = ANY(addon_plan_ids)', [planId]).select('id');
   for (const org of orgs) {
     await invalidateLimitsCache(org.id);
   }

@@ -63,6 +63,9 @@ import FeaturesPage from './pages/site/FeaturesPage';
 import FeatureDetailPage from './pages/site/FeatureDetailPage';
 import ContactPage from './pages/site/ContactPage';
 import EnquiryPage from './pages/site/EnquiryPage';
+import PricingPage from './pages/site/PricingPage';
+import BillingPage from './pages/BillingPage';
+import PlanRequestsPage from './pages/super-admin/PlanRequestsPage';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading, user, isImpersonating } = useAuthStore();
@@ -70,7 +73,18 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   if (isLoading || !user) return <LoadingScreen />;
   // A new organization's admin picks modules first (a super admin looking around as them is not sent there)
   if (user.onboarding_required && !isImpersonating) return <Navigate to="/welcome" replace />;
+  // Trial or paid period over: only Plan & billing works until a plan is paid for
+  if (user.billing?.state === 'paused') return <Navigate to="/billing" replace />;
   return <>{children}</>;
+}
+
+/** Plan & billing on its own page: where a paused organization lands. */
+function BillingRoute() {
+  const { isAuthenticated, isLoading, user } = useAuthStore();
+  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  if (isLoading || !user) return <LoadingScreen />;
+  if (!user.org_id) return <Navigate to="/super-admin" replace />;
+  return <BillingPage />;
 }
 
 /** First-time setup: only while it's still needed, otherwise back to the dashboard. */
@@ -130,6 +144,8 @@ export default function App() {
       <Route path="/about" element={<AboutPage />} />
           <Route path="/legal/:slug" element={<LegalPage />} />
       <Route path="/features" element={<FeaturesPage />} />
+      <Route path="/pricing" element={<PricingPage />} />
+      <Route path="/billing" element={<BillingRoute />} />
       <Route path="/features/:slug" element={<FeatureDetailPage />} />
       <Route path="/contact" element={<ContactPage />} />
       <Route path="/register" element={<EnquiryPage />} />
@@ -171,6 +187,11 @@ export default function App() {
       <Route path="/super-admin/plans" element={
         <SuperAdminRoute>
           <SuperAdminLayout><PlansManagementPage /></SuperAdminLayout>
+        </SuperAdminRoute>
+      } />
+      <Route path="/super-admin/plan-requests" element={
+        <SuperAdminRoute>
+          <SuperAdminLayout><PlanRequestsPage /></SuperAdminLayout>
         </SuperAdminRoute>
       } />
       <Route path="/super-admin/enquiries" element={

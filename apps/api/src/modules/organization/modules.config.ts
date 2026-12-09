@@ -9,14 +9,16 @@ export interface ModuleDef {
   label: string;
   /** Plan feature flag the module also needs (plans.features / limits_override.features) */
   planFeature?: string;
+  /** The flag counts as on unless a plan sets it to false (older plans never had it) */
+  planFeatureDefaultOn?: boolean;
 }
 
 export const MODULES: ModuleDef[] = [
-  { key: 'email', label: 'Email marketing' },
-  { key: 'automations', label: 'Automations' },
+  { key: 'email', label: 'Email marketing', planFeature: 'email', planFeatureDefaultOn: true },
+  { key: 'automations', label: 'Automations', planFeature: 'automations', planFeatureDefaultOn: true },
   { key: 'whatsapp', label: 'WhatsApp', planFeature: 'whatsapp' },
   { key: 'voice', label: 'AI calls', planFeature: 'voice' },
-  { key: 'social', label: 'Social media' },
+  { key: 'social', label: 'Social media', planFeature: 'social', planFeatureDefaultOn: true },
   { key: 'leads', label: 'Leads' },
   { key: 'copilot', label: 'Copilot' },
 ];
@@ -49,7 +51,8 @@ export function effectiveModules(planFeatures: Record<string, unknown> | null | 
   const switches = orgSettings?.modules || {};
   const out = {} as ModuleMap;
   for (const m of MODULES) {
-    const inPlan = m.planFeature ? !!planFeatures?.[m.planFeature] : true;
+    const flag = m.planFeature ? planFeatures?.[m.planFeature] : true;
+    const inPlan = m.planFeatureDefaultOn ? flag !== false : !!flag;
     const switchedOn = switches[m.key] !== false;
     out[m.key] = { enabled: inPlan && switchedOn, in_plan: inPlan, switched_on: switchedOn };
   }

@@ -19,6 +19,12 @@ api.interceptors.response.use(
   (response) => response,
   async (error) => {
     const originalRequest = error.config;
+    // Trial or paid period over: the account is paused until a plan is paid for
+    if (error.response?.status === 402 && error.response.data?.details?.code === 'plan_expired') {
+      const path = window.location.pathname;
+      if (path !== '/billing' && !path.startsWith('/super-admin')) window.location.href = '/billing';
+      return Promise.reject(error);
+    }
     if (error.response?.status === 401 && !originalRequest._retry) {
       originalRequest._retry = true;
       const refreshToken = localStorage.getItem('refresh_token');

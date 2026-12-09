@@ -61,7 +61,7 @@ export default function EnquiryPage() {
               Let’s grow your business <GradientText>with AI</GradientText>
             </h1>
             <p className="mt-6 max-w-lg text-lg leading-relaxed text-slate-600">
-              Tell us a little about your business. We will show you how {SITE.name} can bring in more customers through email, WhatsApp and social media.
+              Tell us a little about your business. We will show you how {SITE.name} can bring in more customers through email, WhatsApp, AI calling and social media.
             </p>
 
             <div className="mt-10 space-y-6">
@@ -79,7 +79,13 @@ export default function EnquiryPage() {
               ))}
             </div>
 
-            <p className="mt-10 text-sm text-slate-500">
+            <div className="mt-10 rounded-2xl border border-brand-100 bg-brand-50/60 p-5">
+              <p className="font-semibold text-slate-900">Rather try it yourself first?</p>
+              <p className="mt-1 text-sm text-slate-600">Start a {SITE.trialDays}-day free trial of any plan. No card needed.</p>
+              <Link to="/signup" className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-brand-700 hover:text-brand-800">Start free trial →</Link>
+            </div>
+
+            <p className="mt-6 text-sm text-slate-500">
               Already a customer? <Link to="/login" className="font-medium text-brand-600 hover:text-brand-800">Log in here</Link>
             </p>
           </Reveal>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Save, Sparkles } from 'lucide-react';
 import { getAiUsage, getBrandProfile, saveBrandProfile, aiErrorMessage, type AiUsage, type BrandProfile } from '../../api/ai';
 import { useToastStore } from '../../stores/toast.store';
@@ -58,7 +59,7 @@ export default function BrandVoicePanel() {
           usage.limit > 0 ? (
             <>
               <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
-                {usage.used.toLocaleString()} of {usage.limit.toLocaleString()} credits used in {usage.period}. Credits reset on the 1st of each month.
+                {usage.used.toLocaleString()} of {usage.limit >= 1e11 ? 'unlimited' : usage.limit.toLocaleString()} credits used in {usage.period}. Credits reset on the 1st of each month. <Link to="/settings?tab=billing" className="text-primary-600 hover:underline">Need more?</Link>
               </p>
               <div className="mt-3 h-2 rounded-full bg-white/70 dark:bg-gray-800 overflow-hidden">
                 <div className={`h-full rounded-full ${pct > 90 ? 'bg-red-500' : 'bg-rose-600'}`} style={{ width: `${pct}%` }} />
@@ -67,7 +68,7 @@ export default function BrandVoicePanel() {
                 Costs: full email {usage.costs.email_write}, subject lines {usage.costs.subject_lines}, social posts {usage.costs.social_write}, rewrite or WhatsApp reply {usage.costs.email_rewrite}.
               </p>
             </>
-          ) : <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">AI features are not included in your current plan. Contact us to upgrade.</p>
+          ) : <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">AI features are not included in your current plan. <Link to="/settings?tab=billing" className="text-primary-600 underline">See plans</Link></p>
         ) : <p className="mt-2 text-sm text-gray-500">Loading usage...</p>}
       </div>
 

@@ -22,6 +22,19 @@ describe('effectiveModules', () => {
     expect(m.email.enabled).toBe(true);
   });
 
+  it('counts email / automations / social as in the plan unless the plan turns them off', () => {
+    const legacy = effectiveModules({ whatsapp: true }, {});
+    expect(legacy.email.in_plan).toBe(true);
+    expect(legacy.social.in_plan).toBe(true);
+    // A WhatsApp-only module plan: email and social are off
+    const waOnly = effectiveModules({ email: false, automations: false, social: false, whatsapp: true }, {});
+    expect(waOnly.email).toEqual({ enabled: false, in_plan: false, switched_on: true });
+    expect(waOnly.automations.in_plan).toBe(false);
+    expect(waOnly.social.in_plan).toBe(false);
+    expect(waOnly.whatsapp.enabled).toBe(true);
+    expect(waOnly.leads.enabled).toBe(true);
+  });
+
   it('copes with missing settings', () => {
     expect(effectiveModules(null, null).email.enabled).toBe(true);
   });

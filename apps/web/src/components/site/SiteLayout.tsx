@@ -10,6 +10,7 @@ import { FEATURES, SITE } from './siteData';
 const NAV = [
   { to: '/', label: 'Home' },
   { to: '/features', label: 'Features', menu: true },
+  { to: '/pricing', label: 'Pricing' },
   { to: '/about', label: 'About' },
   { to: '/contact', label: 'Contact' },
 ];
@@ -31,9 +32,9 @@ function FeaturesMenu() {
       transition={{ duration: 0.15 }}
       // framer-motion owns the transform, so centring must go through x rather than a translate class
       style={{ x: '-50%' }}
-      className="absolute left-1/2 top-full w-[640px] pt-3"
+      className="absolute left-1/2 top-full w-[880px] pt-3"
     >
-      <div className="grid grid-cols-2 gap-1 rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl shadow-slate-900/10 backdrop-blur-xl">
+      <div className="grid grid-cols-3 gap-1 rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl shadow-slate-900/10 backdrop-blur-xl">
         {FEATURES.map((f) => (
           <Link key={f.slug} to={`/features/${f.slug}`} className="group flex gap-3 rounded-xl p-3 transition hover:bg-slate-50">
             <span className={clsx('flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br', f.gradient)}>
@@ -45,9 +46,13 @@ function FeaturesMenu() {
             </span>
           </Link>
         ))}
-        <Link to="/features" className="col-span-2 mt-1 rounded-xl border border-slate-100 bg-white px-4 py-2.5 text-center text-xs font-medium text-brand-700 hover:bg-slate-50">
-          See all features
-        </Link>
+        <div className="col-span-3 mt-1 flex items-center justify-between rounded-xl bg-slate-50 px-4 py-3 text-xs">
+          <span className="text-slate-600">Try every feature free for 14 days. No card needed.</span>
+          <span className="flex gap-4 font-semibold">
+            <Link to="/features" className="text-slate-700 hover:text-brand-700">All features</Link>
+            <Link to="/pricing" className="text-brand-700 hover:text-brand-800">See pricing →</Link>
+          </span>
+        </div>
       </div>
     </motion.div>
   );
@@ -108,8 +113,11 @@ function Header() {
           ) : (
             <Link to="/login" className="text-sm font-medium text-slate-700 hover:text-brand-700">Log in</Link>
           )}
-          <Link to="/register" className="rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-brand-600/20 transition hover:bg-brand-700">
+          <Link to="/register" className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 transition hover:border-brand-300 hover:text-brand-700">
             Book a demo
+          </Link>
+          <Link to="/signup" className="rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-brand-600/20 transition hover:bg-brand-700">
+            Start free trial
           </Link>
         </div>
 
@@ -148,11 +156,14 @@ function Header() {
                   )}
                 </div>
               ))}
-              <div className="grid grid-cols-2 gap-3 pt-4">
+              <Link to="/signup" className="mt-4 block rounded-xl bg-brand-600 px-4 py-3 text-center text-sm font-semibold text-white">
+                Start 14-day free trial
+              </Link>
+              <div className="grid grid-cols-2 gap-3 pt-3">
                 <Link to={isAuthenticated ? '/login-redirect' : '/login'} className="rounded-xl border border-slate-300 px-4 py-3 text-center text-sm font-semibold text-slate-900">
                   {isAuthenticated ? 'Dashboard' : 'Log in'}
                 </Link>
-                <Link to="/register" className="rounded-xl bg-brand-600 px-4 py-3 text-center text-sm font-semibold text-white">Book a demo</Link>
+                <Link to="/register" className="rounded-xl border border-slate-300 px-4 py-3 text-center text-sm font-semibold text-slate-900">Book a demo</Link>
               </div>
             </div>
           </motion.div>
@@ -169,7 +180,7 @@ function Footer() {
         <div className="lg:col-span-2">
           <Logo />
           <p className="mt-4 max-w-sm text-sm leading-relaxed text-slate-600">
-            The AI-powered all-in-one marketing platform. Email, WhatsApp, social, automation and analytics in one place, with Rabbit AI helping you write, reply and grow.
+            The AI-powered all-in-one marketing platform for Indian businesses. Email, WhatsApp, AI calling, leads, social and automation in one place, with Rabbit AI helping you write, reply, call and grow.
           </p>
           <div className="mt-6 space-y-2 text-sm text-slate-600">
             <a href={`mailto:${SITE.email}`} className="flex items-center gap-2 hover:text-brand-700"><Mail className="h-4 w-4" /> {SITE.email}</a>
@@ -179,7 +190,7 @@ function Footer() {
         <div>
           <h3 className="text-sm font-semibold text-slate-900">Features</h3>
           <ul className="mt-4 space-y-2.5 text-sm">
-            {FEATURES.slice(0, 5).map((f) => (
+            {FEATURES.slice(0, 6).map((f) => (
               <li key={f.slug}><Link to={`/features/${f.slug}`} className="text-slate-600 hover:text-brand-700">{f.name}</Link></li>
             ))}
           </ul>
@@ -187,10 +198,11 @@ function Footer() {
         <div>
           <h3 className="text-sm font-semibold text-slate-900">More</h3>
           <ul className="mt-4 space-y-2.5 text-sm">
-            {FEATURES.slice(5).map((f) => (
+            {FEATURES.slice(6).map((f) => (
               <li key={f.slug}><Link to={`/features/${f.slug}`} className="text-slate-600 hover:text-brand-700">{f.name}</Link></li>
             ))}
             <li><Link to="/features" className="text-slate-600 hover:text-brand-700">All features</Link></li>
+            <li><Link to="/pricing" className="text-slate-600 hover:text-brand-700">Pricing</Link></li>
           </ul>
         </div>
         <div>
@@ -198,6 +210,7 @@ function Footer() {
           <ul className="mt-4 space-y-2.5 text-sm">
             <li><Link to="/about" className="text-slate-600 hover:text-brand-700">About us</Link></li>
             <li><Link to="/contact" className="text-slate-600 hover:text-brand-700">Contact</Link></li>
+            <li><Link to="/signup" className="text-slate-600 hover:text-brand-700">Start free trial</Link></li>
             <li><Link to="/register" className="text-slate-600 hover:text-brand-700">Book a demo</Link></li>
             <li><Link to="/login" className="text-slate-600 hover:text-brand-700">Customer login</Link></li>
           </ul>
@@ -214,7 +227,7 @@ function Footer() {
       <div className="border-t border-slate-100">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-6 py-6 text-xs text-slate-500 sm:flex-row">
           <p>&copy; {new Date().getFullYear()} {SITE.name}. All rights reserved.</p>
-          <p>Made for growing businesses.</p>
+          <p>Made in India for growing businesses.</p>
         </div>
       </div>
     </footer>

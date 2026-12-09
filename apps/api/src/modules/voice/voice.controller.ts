@@ -15,7 +15,7 @@ import { VOICE_PROVIDERS } from './providers/index.js';
 
 export const voiceRouter = Router();
 
-voiceRouter.use(authenticate, checkTenantStatus, requireFeature('voice'), requireModule('voice'));
+voiceRouter.use(authenticate, checkTenantStatus, requireModule('voice'));
 
 const org = (req: any): string => req.user!.org_id!;
 const id = (req: any): string => String(req.params.id);

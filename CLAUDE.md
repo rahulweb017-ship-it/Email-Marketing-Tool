@@ -74,6 +74,21 @@ Outbound mail in this deployment goes through Maddy MTA (`/usr/local/bin/maddy`,
 ### Modules (switch on/off per org)
 `modules/organization/modules.config.ts` defines the modules (email, automations, whatsapp, voice, social, leads, copilot) and the first-time setup goals; the web copy is `apps/web/src/config/modules.ts` (keep both in step). Switched-off modules are stored as `organizations.settings.modules = { key: false }` (missing = on); a module is usable when the plan includes it (`plans.features` for whatsapp/voice) **and** it is switched on. `getOrgLimits` returns the result as `modules`, `/auth/me` passes it to the web app, and `requireModule(key)` on a router blocks changes (not reads or pause/cancel/stop) while it's off. Nothing running is stopped: webhooks, API-key sends and workers don't check it. New orgs get `settings.onboarding_pending` and their admin is sent to `/welcome` (`/api/v1/organization/onboarding`). Contacts, lists, segments and settings are always on.
 
+### Plans & billing (apps/api/src/modules/billing/)
+Plans in INR. `plans.kind` is `bundle` (Starter / Pro / Enterprise), `module` (`module_key` email/whatsapp/social/voice, for "Build your own"), or `legacy`. Only `is_public` plans are sold (`GET /billing/plans`, public).
+- **Organization plans.** An org has `plan_id` (bundle or null) plus `addon_plan_ids` (module plans).
+- **Merging limits.** `getOrgLimits` merges them with `mergePlanLimits` in `billing.utils.ts` (pure, unit tested): each limit is the max across the plans, null (unlimited) wins, and features are combined. Trial caps come next, then `limits_override`, which always wins. Null limits reach callers as `1e12`, except campaigns and automations.
+- **Plan feature flags.** `email`, `automations` and `social` count as included unless a plan sets them to `false` (`planFeatureDefaultOn`).
+- **Billing state.** `billingState` is one of:
+  - `trial`: `plan_cycle='trial'` and before `trial_ends_at`
+  - `active`: `plan_expires_at` is in the future
+  - `paused`: the trial or the paid period has ended
+  - `legacy`: `plan_cycle` is null, so the plan never ends
+- **When paused.** Every limit is 0 and every feature is off, so workers and webhooks stop by themselves. `checkTenantStatus` returns 402 `{ details.code: 'plan_expired' }` except for `/auth`, `/billing`, `/notifications` and `GET /organization` (`allowedWhenPaused`). The web client then sends the user to `/billing`. Nothing is deleted.
+- **Sign-up.** Sign-up takes `plan` or `modules` and starts a 14-day trial (`signupTrial`, default Pro). Orgs that existed before launch pricing are `legacy`.
+- **Manual payment.** The admin sends `POST /billing/request` (amount quoted on the server; one pending request per org), pays by UPI or bank, then calls `/request/:id/paid` with the transaction ID. A super-admin approves in `/super-admin/plan-requests`. That sets the plans and cycle, and sets `plan_expires_at` with `nextExpiry`: an active plan extends from its current end. UPI and bank details come from env `BILLING_UPI_ID`, `BILLING_PAYEE_NAME`, `BILLING_BANK_DETAILS` (`\n` for new lines) and `BILLING_CONTACT_EMAIL`.
+- **`billing-tick` job.** It runs hourly on the `billing` queue and sends reminders 3 days and 1 day before the end (tracked by `plan_reminded_at`), plus an "ended" notice. Nothing renews automatically.
+
 ### Frontend
 React 19 + react-router 7 + Zustand + Tailwind. Pages in `apps/web/src/pages/`, super-admin pages under `pages/super-admin/`. Layout components: `Layout.tsx` (tenant), `SuperAdminLayout.tsx` (system). `ImpersonationBanner.tsx` shows when a super admin is acting as a tenant user. Editors: TipTap (rich text) + GrapesJS (drag-and-drop newsletter), with React Flow for the automation builder. Path alias `@/` → `apps/web/src/`.
 

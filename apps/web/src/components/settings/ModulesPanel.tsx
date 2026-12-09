@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import clsx from 'clsx';
 import { Lock } from 'lucide-react';
 import api from '../../api/client';
@@ -86,7 +87,7 @@ export default function ModulesPanel() {
               <div className="flex-1 min-w-0">
                 <div className="text-sm font-semibold text-gray-900 dark:text-gray-100">{m.label}</div>
                 <div className="text-xs text-gray-500 dark:text-gray-400">{m.description}</div>
-                {locked && <div className="mt-1 flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400"><Lock className="h-3 w-3" /> Not in your plan</div>}
+                {locked && <div className="mt-1 flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400"><Lock className="h-3 w-3" /> Not in your plan · <Link to="/settings?tab=billing" className="underline">Upgrade</Link></div>}
               </div>
               <button
                 role="switch"

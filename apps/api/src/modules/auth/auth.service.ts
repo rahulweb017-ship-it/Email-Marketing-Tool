@@ -1,3 +1,4 @@
+import { signupTrial } from '../billing/billing.service.js';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { v4 as uuidv4 } from 'uuid';
@@ -66,8 +67,8 @@ export async function register(input: RegisterInput) {
   const org_id = uuidv4();
   const user_id = uuidv4();
 
-  // Get default plan
-  const defaultPlan = await db('plans').where('is_default', true).first();
+  // 14-day free trial of the plan they picked on the pricing page (Pro if none)
+  const trial = await signupTrial({ plan: input.plan, modules: input.modules });
 
   await db.transaction(async (trx) => {
     await trx('organizations').insert({
@@ -76,7 +77,7 @@ export async function register(input: RegisterInput) {
       slug: slugify(org_name) + '-' + org_id.substring(0, 8),
       // New orgs pick their modules on the first-time setup screen (/welcome)
       settings: JSON.stringify({ onboarding_pending: true }),
-      plan_id: defaultPlan?.id || null,
+      ...trial,
       status: 'active',
     });
 
@@ -275,6 +276,7 @@ export async function getProfile(userId: string) {
       return {
         ...user, org_name: org.org_name, org_status: org.org_status, plan_name: org.plan_name, plan_display_name: org.plan_display_name,
         modules: limits.modules,
+        billing: limits.billing,
         // Only an admin can make the choice; teammates just get the result
         onboarding_required: settings.onboarding_pending === true && user.role === 'admin',
       };

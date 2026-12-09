@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import { Mail, MessageCircle, Sparkles, Workflow, Users, BarChart3, Share2, Code2, Inbox } from 'lucide-react';
+import { Mail, MessageCircle, Sparkles, Workflow, Users, BarChart3, Share2, Code2, Inbox, PhoneCall, ShoppingBag } from 'lucide-react';
 
 /** Company details shown across the website. Replace the placeholders with your real details. */
 export const SITE = {
@@ -8,6 +8,9 @@ export const SITE = {
   email: 'contact@rabbitgrowth.si',
   salesEmail: 'contact@rabbitgrowth.si',
   hours: 'Monday to Saturday, 10:00 to 19:00 IST',
+  /** Cheapest plan (a single module), used in website copy. Keep in step with the plans in super-admin. */
+  priceFrom: '₹499',
+  trialDays: 14,
 };
 
 export interface Feature {
@@ -53,19 +56,62 @@ export const FEATURES: Feature[] = [
     name: 'WhatsApp Marketing',
     icon: MessageCircle,
     gradient: 'from-orange-500 to-red-600',
-    short: 'Reach customers where they reply fastest, with safe sending built in.',
-    headline: 'WhatsApp campaigns, done safely',
+    short: 'Campaigns, chatbots, a team inbox and payment links, on the app your customers already use.',
+    headline: 'Sell, support and follow up on WhatsApp',
     description:
-      'Connect the official WhatsApp Business (Meta Cloud) API or link a number with a QR code. Send bulk campaigns with human-like pacing, manage every chat in one shared inbox and respect opt-outs automatically.',
-    highlights: ['Official Meta Cloud API', 'QR-linked numbers', 'Smart shared inbox', 'Automatic STOP handling'],
+      'Connect the official WhatsApp Business (Meta Cloud) API or link a number with a QR code. Send campaigns with safe pacing, answer chats as a team, let chatbots and Rabbit AI handle common questions, and collect payments right inside the chat.',
+    highlights: ['Official Meta Cloud API or QR', 'Shared team inbox', 'No-code chatbots', 'AI replies 24/7', 'UPI and Razorpay payment links'],
     details: [
       { title: 'Two ways to connect', text: 'Use the official Meta Cloud API with approved templates, or link an existing number by scanning a QR code.' },
-      { title: 'Human-like pacing', text: 'Messages go out with natural gaps, daily warm-up limits and quiet hours to protect your number.' },
-      { title: 'Auto-pause protection', text: 'Sending pauses by itself if a number is logged out or starts failing, so a problem never snowballs.' },
-      { title: 'Shared inbox', text: 'Every reply lands in one inbox your whole team can see, with full message history per contact.' },
-      { title: 'Consent first', text: 'Campaigns only reach contacts who opted in. Anyone who replies STOP is excluded straight away.' },
-      { title: 'Delivery receipts', text: 'See sent, delivered, read and failed counts for each campaign as they happen.' },
-      { title: 'Smart inbox', text: 'Rabbit AI labels every conversation by topic and mood and flags hot leads, so your team answers the right chats first.' },
+      { title: 'Safe bulk campaigns', text: 'Messages go out with natural gaps, daily warm-up limits and quiet hours. Sending pauses by itself if a number is logged out or starts failing.' },
+      { title: 'Team inbox', text: 'Every chat in one place. Assign chats to teammates, leave private notes and reply in seconds with saved replies.' },
+      { title: 'No-code chatbots', text: 'Draw a menu bot on a canvas: buttons, images, tags and list sign-ups, with a hand-over to a person whenever it is needed.' },
+      { title: 'Keyword replies', text: 'Reply instantly to words like "price", "menu" or "location" with the message you set once.' },
+      { title: 'AI replies', text: 'Rabbit AI answers from your products, prices and FAQs, day and night, and passes tricky chats to your team.' },
+      { title: 'Payment links', text: 'Send a Razorpay or UPI payment link inside the chat. Paid chats are marked automatically and can get a thank-you message.' },
+      { title: 'Click-to-chat links and QR codes', text: 'Short links, QR codes for your shop counter and a chat button for your website, with clicks counted.' },
+      { title: 'Consent first', text: 'Campaigns reach only people who opted in. Anyone who replies STOP is removed straight away.' },
+      { title: 'Delivery reports', text: 'Sent, delivered, read, replied and failed for every campaign, live as it sends.' },
+    ],
+  },
+  {
+    slug: 'ai-calling',
+    name: 'AI Calling',
+    icon: PhoneCall,
+    gradient: 'from-rose-600 to-fuchsia-700',
+    short: 'AI agents that call your leads and answer your phone in Hindi, English, Tamil, Telugu and Kannada.',
+    headline: 'An AI calling team that speaks your customer\u2019s language',
+    description:
+      'Create an AI voice agent, tell it about your business and what to ask, and let it call your leads or answer incoming calls. It talks naturally, including Hinglish, sends WhatsApp messages during the call, and writes a summary and next step for your team after every call.',
+    highlights: ['Hindi, English, Tamil, Telugu, Kannada', 'Outbound campaigns and inbound calls', 'Hands over to a person', 'Call summaries and outcomes', 'Updates your leads automatically'],
+    details: [
+      { title: 'Indian languages', text: 'Agents speak Hindi (including Hinglish), Indian English, Tamil, Telugu and Kannada, and switch when the caller does.' },
+      { title: 'Calling campaigns', text: 'Call a list or segment within the hours you choose. People who were busy or did not answer are tried again later.' },
+      { title: 'Answers your phone', text: 'Connect a number and the agent picks up incoming calls, answers questions and books the next step.' },
+      { title: 'Hands over to a person', text: 'When a caller asks for a person, the agent transfers the call or schedules a call-back.' },
+      { title: 'WhatsApp during the call', text: 'The agent can send your brochure, price list or location on WhatsApp while the caller is still on the line.' },
+      { title: 'Summary after every call', text: 'Read a short summary, the outcome and the details the agent collected, such as budget or city, with the full transcript.' },
+      { title: 'Leads updated for you', text: 'Interested callers become hot leads, and people who are not interested or asked not to be called are marked automatically.' },
+      { title: 'Your own phone numbers', text: 'Use Plivo or Twilio numbers. You can also test any agent from your browser before it calls anyone.' },
+    ],
+  },
+  {
+    slug: 'online-stores',
+    name: 'Online Stores',
+    icon: ShoppingBag,
+    gradient: 'from-amber-500 to-red-500',
+    short: 'Shopify and WooCommerce: confirm COD orders and recover abandoned carts on WhatsApp.',
+    headline: 'Fewer fake COD orders. More recovered carts.',
+    description:
+      'Connect your Shopify or WooCommerce store in minutes. Every cash-on-delivery order gets a WhatsApp message asking the customer to confirm or cancel, and shoppers who leave without paying get friendly reminders with a link back to their cart.',
+    highlights: ['Shopify and WooCommerce', 'COD confirm or cancel on WhatsApp', 'Abandoned cart reminders', 'Answers written back to your store'],
+    details: [
+      { title: 'COD confirmation', text: 'A WhatsApp message with Confirm and Cancel buttons goes out for every cash-on-delivery order, so you stop shipping orders nobody wants.' },
+      { title: 'Back in your store', text: 'The customer\u2019s answer is written back to the order as a Shopify tag or a WooCommerce note, ready for your shipping team.' },
+      { title: 'Abandoned carts', text: 'Shoppers who leave without paying get up to a few reminders, timed by you, with a link straight back to their cart.' },
+      { title: 'Your words, their details', text: 'Messages fill in the customer\u2019s name, order number, items and total automatically.' },
+      { title: 'Easy, secure connection', text: 'Paste one webhook link into your store. Every update from the store is signature-checked.' },
+      { title: 'Results you can see', text: 'See how many orders were confirmed or cancelled and how many carts came back.' },
     ],
   },
   {
@@ -73,11 +119,11 @@ export const FEATURES: Feature[] = [
     name: 'Rabbit AI',
     icon: Sparkles,
     gradient: 'from-rose-500 to-pink-600',
-    short: 'AI built into every channel. It writes emails, subject lines and posts, and answers customers 24/7.',
+    short: 'AI in every channel: it writes your campaigns, replies on WhatsApp, makes calls and qualifies leads.',
     headline: 'AI in every part of your marketing',
     description:
       'Rabbit AI, powered by Claude, learns your brand voice once and uses it everywhere. It writes emails, subject lines, social posts and WhatsApp messages, suggests replies in the inbox and answers customers around the clock. When it is unsure, it hands the chat to a person.',
-    highlights: ['AI marketing copilot', 'AI email writer', 'AI image generation', 'AI segment and automation builders', 'Lead qualification', '24/7 WhatsApp replies'],
+    highlights: ['AI marketing copilot', 'AI email and post writer', 'AI image generation', '24/7 WhatsApp replies', 'AI voice calls', 'Lead qualification'],
     details: [
       { title: 'AI marketing copilot', text: 'Ask "how did last month go?" or "help me win back quiet customers" and get answers from your real numbers, plus campaign, segment and automation drafts you create with one click.' },
       { title: 'Brand voice', text: 'Describe your business, products, audience and tone once. Every AI feature writes like your brand.' },
@@ -92,6 +138,7 @@ export const FEATURES: Feature[] = [
       { title: 'Campaign insights', text: 'Every sent campaign explained in plain language, compared with your previous results.' },
       { title: 'Smart inbox', text: 'WhatsApp conversations labelled by topic and mood, with hot leads flagged for your team.' },
       { title: 'WhatsApp replies', text: 'Draft WhatsApp messages, get reply suggestions in the inbox and let the bot answer common questions 24/7.' },
+      { title: 'AI voice agents', text: 'AI agents call your leads and answer your phone in five Indian languages, then summarise every call.' },
       { title: 'Teach the AI', text: 'Add your products, prices, policies and FAQs. The AI answers from your information, not guesses.' },
       { title: 'Knows when to stop', text: 'Sensitive or unclear chats are flagged for a person, and reply limits keep the bot from over-messaging.' },
       { title: 'Monthly AI credits', text: 'Every plan includes AI credits, and you can see exactly how many you have used this month.' },
@@ -99,22 +146,23 @@ export const FEATURES: Feature[] = [
   },
   {
     slug: 'leads',
-    name: 'Leads Inbox',
+    name: 'Leads & Pipeline',
     icon: Inbox,
     gradient: 'from-red-600 to-amber-500',
-    short: 'Every enquiry from WhatsApp, email, your website, social and ads in one inbox, scored by AI.',
+    short: 'Every enquiry from WhatsApp, calls, email, your website and ads in one sales pipeline.',
     headline: 'Never lose a lead again',
     description:
-      'Leads from every channel land in one place. Rabbit AI scores each one, explains what they want and drafts your follow-up, so your team calls the hottest leads first and turns them into customers.',
-    highlights: ['One inbox for every channel', 'AI lead scoring', 'Ready-made follow-ups', 'Lead webhook'],
+      'Leads from every channel land in one pipeline. Mark a lead from any chat, contact or campaign in one click, move it from new to won, and let Rabbit AI score it, explain what the customer wants and draft your follow-up.',
+    highlights: ['Pipeline from new to won', 'Hot, warm and cold', 'Captured automatically', 'Follow-up reminders', 'Lead automations'],
     details: [
-      { title: 'WhatsApp leads', text: 'Buying conversations, price questions and bookings in your WhatsApp inbox become leads automatically.' },
-      { title: 'Email and forms', text: 'Signup form submissions are added as leads, linked to the contact.' },
-      { title: 'Ads, social and website', text: 'Send leads from ad platforms, social tools, Zapier, Make or your own forms to a private webhook.' },
-      { title: 'AI qualification', text: 'Rabbit AI scores each lead hot, warm or cold, notes their need, budget and timeline and suggests the next step.' },
-      { title: 'Follow up fast', text: 'Send the AI-drafted reply on WhatsApp in one click, or open it in your email.' },
-      { title: 'Pipeline', text: 'Move leads from new to contacted, qualified and converted, with notes and a full timeline.' },
-      { title: 'Convert to contact', text: 'Turn a lead into a contact and add them to your lists, without creating duplicates.' },
+      { title: 'A simple pipeline', text: 'New, contacted, interested, negotiation, then won or lost, with the reason why a deal was lost.' },
+      { title: 'Mark leads anywhere', text: 'Turn a WhatsApp chat, a contact or everyone who replied to a campaign into leads in one click.' },
+      { title: 'Captured automatically', text: 'Campaign replies, WhatsApp button taps, first email clicks and AI calls can create leads on their own.' },
+      { title: 'Hot, warm or cold', text: 'Rabbit AI suggests how warm a lead is. Once your team sets it, the AI never overrides them.' },
+      { title: 'Owners and reminders', text: 'Give every lead an owner and a follow-up date. Owners are reminded when it is time to call.' },
+      { title: 'Lead automations', text: 'When a lead is created, turns hot or reaches a stage, start an automation that emails or WhatsApps them.' },
+      { title: 'Website, ads and forms', text: 'Send leads from your website, Zapier, Make or ad forms to your private lead webhook.' },
+      { title: 'Full timeline', text: 'Every stage change, note, message and call for a lead, in one history.' },
     ],
     roadmap: [
       { title: 'Direct lead ads', text: 'Connect Facebook, Instagram and Google lead ads directly, without Zapier or Make.' },
@@ -126,16 +174,18 @@ export const FEATURES: Feature[] = [
     name: 'Automation',
     icon: Workflow,
     gradient: 'from-amber-500 to-orange-600',
-    short: 'Build welcome series, follow-ups and reminders once, then let them run on their own.',
+    short: 'Build welcome series, follow-ups and reminders on email and WhatsApp once, then let them run.',
     headline: 'Marketing that runs while you sleep',
     description:
       'Draw your customer journeys on a visual canvas. Choose a trigger, add waits, conditions and messages, and every new contact follows the path automatically.',
-    highlights: ['Visual journey builder', 'AI automation builder', 'Waits and conditions', 'Double opt-in'],
+    highlights: ['Visual journey builder', 'Email and WhatsApp steps', 'AI automation builder', 'Lead triggers'],
     details: [
       { title: 'Visual builder', text: 'Drag steps onto a canvas and connect them. See the whole journey at a glance.' },
       { title: 'AI automation builder', text: 'Describe a journey in plain words and Rabbit AI drafts it on the canvas, emails included, ready for you to review.' },
       { title: 'Smart triggers', text: 'Start people from a list or segment, then move them forward after each step or when they open or click an email.' },
       { title: 'Waits and conditions', text: 'Wait hours or days, then take a different path for people who did or did not open or click, or by contact details.' },
+      { title: 'Email and WhatsApp', text: 'Mix email and WhatsApp messages in the same journey. WhatsApp steps follow the same safe pacing and opt-outs.' },
+      { title: 'Lead triggers', text: 'Start a journey when a lead is created, turns hot or moves to a new stage in your pipeline.' },
       { title: 'Welcome series', text: 'Greet new subscribers with a sequence that introduces your brand step by step.' },
       { title: 'Double opt-in', text: 'Confirm new subscribers by email to keep your list clean and compliant.' },
       { title: 'Always on', text: 'Automations are checked every 30 seconds, so the next step is never late.' },
@@ -178,6 +228,7 @@ export const FEATURES: Feature[] = [
       { title: 'Compare campaigns', text: 'Put campaigns side by side to see what changed and what worked.' },
       { title: 'Contact timeline', text: 'Open any contact to see every email, click and message in one history.' },
       { title: 'WhatsApp reports', text: 'Sent, delivered, read and replied for every WhatsApp campaign.' },
+      { title: 'Call outcomes', text: 'Answered, interested, call-back and not-interested counts for every AI calling campaign.' },
       { title: 'Social metrics', text: 'Likes, shares and reach for scheduled social posts, updated every 30 minutes.' },
       { title: 'AI campaign insights', text: 'Results explained in plain language, with clear suggestions for your next campaign.' },
     ],
@@ -232,11 +283,14 @@ export const ENQUIRY_INTERESTS: { value: string; label: string }[] = [
   { value: 'transactional', label: 'Transactional email / API' },
   { value: 'analytics', label: 'Analytics' },
   { value: 'templates', label: 'Email templates' },
+  { value: 'ai_calling', label: 'AI calling' },
+  { value: 'leads', label: 'Leads and sales pipeline' },
+  { value: 'stores', label: 'Shopify / WooCommerce' },
 ];
 
-/** AI features on the roadmap, shown on the home page with a "Coming soon" badge. */
+/** Features on the roadmap, shown on the home page with a "Coming soon" badge. */
 export const AI_ROADMAP: { title: string; text: string }[] = [
+  { title: 'Direct lead ads', text: 'Facebook, Instagram and Google lead ads flowing straight into your pipeline, without Zapier or Make.' },
+  { title: 'Social messages inbox', text: 'Instagram and Facebook messages answered from the same inbox as WhatsApp.' },
   { title: 'AI lead follow-up on autopilot', text: 'Rabbit AI greets every new lead on WhatsApp within seconds and asks the qualifying questions for you.' },
-  { title: 'Direct lead ads', text: 'Facebook, Instagram and Google lead ads flowing straight into your leads inbox.' },
-  { title: 'Social messages inbox', text: 'Instagram and Facebook messages answered from the same place as WhatsApp.' },
 ];

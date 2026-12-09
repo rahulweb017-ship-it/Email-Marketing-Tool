@@ -22,7 +22,7 @@ import * as aiService from './whatsapp-ai.service.js';
 
 export const whatsappRouter = Router();
 
-whatsappRouter.use(authenticate, checkTenantStatus, requireFeature('whatsapp'), requireModule('whatsapp'));
+whatsappRouter.use(authenticate, checkTenantStatus, requireModule('whatsapp'));
 
 const org = (req: any): string => req.user!.org_id!;
 

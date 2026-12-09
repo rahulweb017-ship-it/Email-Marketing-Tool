@@ -28,7 +28,7 @@ export const LEGAL_DOCS: LegalDoc[] = [
           'Account data: your name, work email, company name and password (stored hashed).',
           'Enquiry data: details you send through our demo and contact forms.',
           'Usage data: pages visited, features used, device and browser type, IP address and log data.',
-          'Billing data: plan and payment status. Card details are handled by our payment provider, not stored by us.',
+          'Billing data: your plan, payment status, and the UPI or bank transaction reference you give us. We do not collect card details.',
           'Content you upload: contacts, templates, messages and media that you add to the platform.',
         ],
       },
@@ -121,7 +121,11 @@ export const LEGAL_DOCS: LegalDoc[] = [
       },
       {
         heading: '7. Plans, fees and taxes',
-        body: ['Paid plans are billed in advance for the period you choose. Fees exclude taxes unless stated. We may change prices with at least 30 days\u2019 notice before your next renewal. Usage beyond plan limits may be blocked or charged.'],
+        body: [
+          'New accounts get a 14-day free trial of the plan they choose. During the trial some paid usage is capped (WhatsApp messages, AI call minutes and AI credits).',
+          'Paid plans are paid in advance, monthly or yearly, by UPI or bank transfer, and start when we confirm the payment. Plans do not renew automatically; we remind you before a plan ends. If a trial or paid period ends without payment, the account is paused: only billing stays available, your data is kept, and everything resumes once you pay.',
+          'Fees exclude taxes unless stated. We may change prices with at least 30 days\u2019 notice; a new price applies from your next payment. Usage beyond plan limits may be blocked.',
+        ],
       },
       {
         heading: '8. Cancellation and refunds',
@@ -238,7 +242,7 @@ export const LEGAL_DOCS: LegalDoc[] = [
     sections: [
       {
         heading: '1. Cancel any time',
-        body: ['You can cancel your plan at any time. Your access continues until the end of the period you already paid for, and the plan will not renew.'],
+        body: ['Plans never renew automatically, so to cancel you simply don’t pay for the next period. Your access continues until the end of the period you already paid for; then the account is paused and your data is kept.'],
       },
       {
         heading: '2. Refunds',

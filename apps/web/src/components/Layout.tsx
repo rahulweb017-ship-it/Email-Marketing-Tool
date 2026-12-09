@@ -14,6 +14,7 @@ import ToastContainer from './ui/Toast';
 import NotificationCenter from './NotificationCenter';
 import CommandPalette from './CommandPalette';
 import ImpersonationBanner from './ImpersonationBanner';
+import PlanBanner from './billing/PlanBanner';
 import PageIntro from './help/PageIntro';
 import WelcomeGuide from './help/WelcomeGuide';
 import ModuleGate from './ModuleGate';
@@ -286,6 +287,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       {/* Main content */}
       <main className="flex-1 overflow-auto bg-gray-50 dark:bg-gray-900">
         <ImpersonationBanner />
+        <PlanBanner />
         <AnimatePresence mode="popLayout">
           <motion.div
             key={location.pathname}

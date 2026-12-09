@@ -67,6 +67,13 @@ export function requireSuperAdmin(req: Request, _res: Response, next: NextFuncti
   next();
 }
 
+/** What a paused organization can still do: sign in, see billing / its org / notifications, and pay. */
+export function allowedWhenPaused(method: string, url: string): boolean {
+  const path = url.split('?')[0].replace(/^\/api\/v1/, '');
+  if (/^\/(auth|billing|notifications)(\/|$)/.test(path)) return true;
+  return method === 'GET' && /^\/organization\/?$/.test(path);
+}
+
 export async function checkTenantStatus(req: Request, _res: Response, next: NextFunction) {
   // Super admins without org_id skip tenant check
   if (req.user?.is_super_admin && !req.user.org_id) {
@@ -94,6 +101,17 @@ export async function checkTenantStatus(req: Request, _res: Response, next: Next
 
     if (status !== 'active') {
       return next(new AppError(403, 'Your organization has been suspended. Contact support.'));
+    }
+
+    // Trial or paid period over: only billing (and signing in, reading the org, notifications) still works
+    if (!allowedWhenPaused(req.method, req.originalUrl)) {
+      const limits = await getOrgLimits(orgId);
+      if (limits.billing?.state === 'paused') {
+        const msg = limits.billing.cycle === 'trial'
+          ? 'Your free trial has ended. Choose a plan in Plan & billing to continue. Your data is safe.'
+          : 'Your plan has ended. Renew in Plan & billing to continue. Your data is safe.';
+        return next(new AppError(402, msg, { code: 'plan_expired' }));
+      }
     }
 
     next();
@@ -133,9 +151,10 @@ export function requireModule(key: ModuleKey) {
     try {
       const limits = await getOrgLimits(orgId);
       const state = limits.modules?.[key];
-      // A module the plan doesn't include is left to requireFeature's "upgrade" message
-      if (!state || state.enabled || !state.in_plan) return next();
+      if (!state || state.enabled) return next();
       const label = MODULES.find((m) => m.key === key)?.label || key;
+      // Reads still work for a module outside the plan (e.g. after a downgrade); changes need an upgrade
+      if (!state.in_plan) return next(new AppError(402, `${label} isn't in your plan. Choose a plan that includes it in Settings → Plan & billing.`));
       next(new AppError(403, `${label} is switched off for your organization. An admin can turn it on in Settings → Modules.`));
     } catch (err) {
       next(err);

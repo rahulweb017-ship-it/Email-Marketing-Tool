@@ -1,10 +1,12 @@
+import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useAuthStore } from '../stores/auth.store';
 import {
   LayoutDashboard, Building2, CreditCard, ClipboardList,
-  LogOut, Shield, Inbox,
+  LogOut, Shield, Inbox, Receipt,
 } from 'lucide-react';
+import { planRequestsAdminApi } from '../api/billing';
 import clsx from 'clsx';
 import ToastContainer from './ui/Toast';
 import ImpersonationBanner from './ImpersonationBanner';
@@ -13,6 +15,7 @@ const navItems = [
   { path: '/super-admin', label: 'Dashboard', icon: LayoutDashboard, hint: 'Platform totals and health' },
   { path: '/super-admin/tenants', label: 'Tenants', icon: Building2, hint: 'Customer companies and status' },
   { path: '/super-admin/plans', label: 'Plans', icon: CreditCard, hint: 'Pricing, limits and features' },
+  { path: '/super-admin/plan-requests', label: 'Plan requests', icon: Receipt, hint: 'Payments to check and approve' },
   { path: '/super-admin/enquiries', label: 'Enquiries', icon: Inbox, hint: 'Demo requests from the website' },
   { path: '/super-admin/audit-logs', label: 'Audit Logs', icon: ClipboardList, hint: 'Who changed what, and when' },
 ];
@@ -20,6 +23,16 @@ const navItems = [
 export default function SuperAdminLayout({ children }: { children: React.ReactNode }) {
   const location = useLocation();
   const { user, logout } = useAuthStore();
+  const [pendingRequests, setPendingRequests] = useState(0);
+
+  // Plan requests waiting for a super admin (refreshed every minute and on page change)
+  useEffect(() => {
+    let alive = true;
+    const load = () => planRequestsAdminApi.list('pending').then((r) => { if (alive) setPendingRequests(r.pending); }).catch(() => {});
+    load();
+    const t = setInterval(load, 60_000);
+    return () => { alive = false; clearInterval(t); };
+  }, [location.pathname]);
 
   return (
     <div className="flex h-screen bg-gray-50 dark:bg-gray-900">
@@ -61,7 +74,12 @@ export default function SuperAdminLayout({ children }: { children: React.ReactNo
                 )}
                 <Icon className={clsx('relative h-5 w-5 shrink-0', isActive ? 'text-primary-600' : 'text-gray-400')} />
                 <span className="relative min-w-0">
-                  <span className={clsx('block leading-5', isActive && 'font-semibold')}>{item.label}</span>
+                  <span className={clsx('flex items-center gap-1.5 leading-5', isActive && 'font-semibold')}>
+                    {item.label}
+                    {item.path === '/super-admin/plan-requests' && pendingRequests > 0 && (
+                      <span className="rounded-full bg-red-500 px-1.5 text-[11px] font-semibold leading-4 text-white">{pendingRequests}</span>
+                    )}
+                  </span>
                   <span className="block truncate text-[11px] leading-4 text-gray-400">{item.hint}</span>
                 </span>
               </Link>

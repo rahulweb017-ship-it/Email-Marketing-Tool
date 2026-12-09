@@ -1,8 +1,9 @@
 import { useEffect, useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, TestTube, Trash2, Settings, Shield, ShieldCheck, FileText, Key, Webhook, Eye, Edit, ListChecks, Download, Sparkles, LayoutGrid } from 'lucide-react';
+import { Plus, TestTube, Trash2, Settings, Shield, ShieldCheck, FileText, Key, Webhook, Eye, Edit, ListChecks, Download, Sparkles, LayoutGrid, CreditCard } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import ModulesPanel from '../components/settings/ModulesPanel';
+import BillingPanel from '../components/billing/BillingPanel';
 import clsx from 'clsx';
 import api from '../api/client';
 import Badge from '../components/ui/Badge';
@@ -21,9 +22,10 @@ import CustomFieldsPanel from '../components/settings/CustomFieldsPanel';
 import BrandVoicePanel from '../components/ai/BrandVoicePanel';
 import { getConsentOverview, getRecentConsentChanges, exportConsent } from '../api/consent';
 
-type SettingsTab = 'modules' | 'providers' | 'brand-ai' | 'api-keys' | 'webhooks' | 'custom-fields' | 'consent' | 'audit';
+type SettingsTab = 'billing' | 'modules' | 'providers' | 'brand-ai' | 'api-keys' | 'webhooks' | 'custom-fields' | 'consent' | 'audit';
 
 const settingsTabs: { id: SettingsTab; label: string; icon: typeof Settings }[] = [
+  { id: 'billing', label: 'Plan & billing', icon: CreditCard },
   { id: 'modules', label: 'Modules', icon: LayoutGrid },
   { id: 'providers', label: 'Providers', icon: Shield },
   { id: 'brand-ai', label: 'Brand & AI', icon: Sparkles },
@@ -58,6 +60,11 @@ export default function SettingsPage() {
     const tab = searchParams.get('tab');
     return settingsTabs.some((t) => t.id === tab) ? tab as SettingsTab : 'providers';
   });
+  // Follow ?tab= when a link points here while Settings is already open (e.g. "Upgrade" links)
+  useEffect(() => {
+    const tab = searchParams.get('tab');
+    if (tab && settingsTabs.some((t) => t.id === tab)) setActiveTab(tab as SettingsTab);
+  }, [searchParams]);
   const [configs, setConfigs] = useState<SendingConfig[]>([]);
   const [loading, setLoading] = useState(true);
   const [showAdd, setShowAdd] = useState(false);
@@ -209,6 +216,7 @@ export default function SettingsPage() {
         </nav>
       </div>
 
+      {activeTab === 'billing' && <BillingPanel />}
       {activeTab === 'modules' && <ModulesPanel />}
 
       {/* Providers Tab */}

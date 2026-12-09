@@ -2,30 +2,40 @@ import { db } from '../../config/database.js';
 import { redis } from '../../config/redis.js';
 import { AppError } from '../../shared/middleware/error-handler.js';
 import { effectiveModules, type ModuleMap } from '../organization/modules.config.js';
+import { billingState, mergePlanLimits, periodEnd, LIMIT_KEYS, type BillingState, type LimitKey } from '../billing/billing.utils.js';
 
-interface OrgLimits {
-  max_contacts: number;
-  max_emails_per_month: number;
+export interface OrgBillingInfo {
+  state: BillingState;
+  cycle: string | null;
+  plan_id: string | null;
+  plan_name: string | null;
+  plan_display_name: string | null;
+  addon_plan_ids: string[];
+  addon_names: string[];
+  trial_ends_at: string | null;
+  plan_expires_at: string | null;
+  /** End of the current trial or paid period (null = doesn't end) */
+  period_end: string | null;
+}
+
+type NumericLimits = Omit<Record<LimitKey, number>, 'max_campaigns' | 'max_automations'>;
+
+export interface OrgLimits extends NumericLimits {
   max_campaigns: number | null;
   max_automations: number | null;
-  max_sending_configs: number;
-  max_users: number;
-  max_lists: number;
-  max_whatsapp_messages_per_month: number;
-  max_whatsapp_accounts: number;
-  max_ai_credits_per_month: number;
-  max_call_minutes_per_month: number;
-  max_concurrent_calls: number;
-  max_voice_numbers: number;
   features: Record<string, boolean>;
   /** Which app modules the org can use (plan) and has switched on (organizations.settings.modules) */
   modules: ModuleMap;
+  billing: OrgBillingInfo;
 }
 
 function getCurrentPeriod(): string {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 }
+
+const UNLIMITED = 1_000_000_000_000;
+const parseJson = (v: unknown) => (typeof v === 'string' ? JSON.parse(v) : (v || {}));
 
 export async function getOrgLimits(orgId: string): Promise<OrgLimits> {
   const cacheKey = `org:limits:${orgId}`;
@@ -34,57 +44,51 @@ export async function getOrgLimits(orgId: string): Promise<OrgLimits> {
     return JSON.parse(cached);
   }
 
-  const org = await db('organizations')
-    .leftJoin('plans', 'plans.id', 'organizations.plan_id')
-    .where('organizations.id', orgId)
-    .select(
-      'plans.max_contacts',
-      'plans.max_emails_per_month',
-      'plans.max_campaigns',
-      'plans.max_automations',
-      'plans.max_sending_configs',
-      'plans.max_users',
-      'plans.max_lists',
-      'plans.max_whatsapp_messages_per_month',
-      'plans.max_whatsapp_accounts',
-      'plans.max_ai_credits_per_month',
-      'plans.max_call_minutes_per_month',
-      'plans.max_concurrent_calls',
-      'plans.max_voice_numbers',
-      'plans.features',
-      'organizations.limits_override',
-      'organizations.settings',
-    )
-    .first();
-
+  const org = await db('organizations').where('id', orgId)
+    .first('plan_id', 'addon_plan_ids', 'plan_cycle', 'plan_expires_at', 'trial_ends_at', 'limits_override', 'settings');
   if (!org) {
     throw new AppError(404, 'Organization not found');
   }
 
-  const planFeatures = typeof org.features === 'string' ? JSON.parse(org.features) : (org.features || {});
-  const overrides = typeof org.limits_override === 'string' ? JSON.parse(org.limits_override) : (org.limits_override || {});
+  // The base plan plus any module plans picked with "Build your own"
+  const addonIds: string[] = Array.isArray(org.addon_plan_ids) ? org.addon_plan_ids : [];
+  const planIds = [org.plan_id, ...addonIds].filter(Boolean) as string[];
+  const plans = planIds.length ? await db('plans').whereIn('id', planIds) : [];
+  const basePlan = plans.find((p: any) => p.id === org.plan_id) || null;
+  const addons = addonIds.map((id) => plans.find((p: any) => p.id === id)).filter(Boolean) as any[];
 
+  const now = new Date();
+  const state = billingState(org, now);
+  const merged = mergePlanLimits(plans, parseJson(org.limits_override), state);
+  const end = periodEnd(org);
+  const iso = (d: unknown) => (d ? new Date(d as string).toISOString() : null);
+
+  // Callers compare against numbers: "unlimited" (null) becomes a very large number, except campaigns / automations
+  const numeric = { ...merged } as Record<string, unknown>;
+  for (const k of LIMIT_KEYS) {
+    if (k !== 'max_campaigns' && k !== 'max_automations' && numeric[k] === null) numeric[k] = UNLIMITED;
+  }
   const limits: OrgLimits = {
-    max_contacts: overrides.max_contacts ?? org.max_contacts ?? 500,
-    max_emails_per_month: overrides.max_emails_per_month ?? org.max_emails_per_month ?? 1000,
-    max_campaigns: overrides.max_campaigns ?? org.max_campaigns,
-    max_automations: overrides.max_automations ?? org.max_automations,
-    max_sending_configs: overrides.max_sending_configs ?? org.max_sending_configs ?? 1,
-    max_users: overrides.max_users ?? org.max_users ?? 1,
-    max_lists: overrides.max_lists ?? org.max_lists ?? 5,
-    max_whatsapp_messages_per_month: overrides.max_whatsapp_messages_per_month ?? org.max_whatsapp_messages_per_month ?? 0,
-    max_whatsapp_accounts: overrides.max_whatsapp_accounts ?? org.max_whatsapp_accounts ?? 0,
-    max_ai_credits_per_month: overrides.max_ai_credits_per_month ?? org.max_ai_credits_per_month ?? 0,
-    max_call_minutes_per_month: overrides.max_call_minutes_per_month ?? org.max_call_minutes_per_month ?? 0,
-    max_concurrent_calls: overrides.max_concurrent_calls ?? org.max_concurrent_calls ?? 0,
-    max_voice_numbers: overrides.max_voice_numbers ?? org.max_voice_numbers ?? 0,
-    features: { ...planFeatures, ...(overrides.features || {}) },
+    ...(numeric as unknown as OrgLimits),
     modules: {} as ModuleMap,
+    billing: {
+      state,
+      cycle: org.plan_cycle ?? null,
+      plan_id: org.plan_id ?? null,
+      plan_name: basePlan?.name ?? null,
+      plan_display_name: basePlan?.display_name ?? null,
+      addon_plan_ids: addonIds,
+      addon_names: addons.map((p) => p.display_name),
+      trial_ends_at: iso(org.trial_ends_at),
+      plan_expires_at: iso(org.plan_expires_at),
+      period_end: end ? end.toISOString() : null,
+    },
   };
-  const settings = typeof org.settings === 'string' ? JSON.parse(org.settings) : (org.settings || {});
-  limits.modules = effectiveModules(limits.features, settings);
+  limits.modules = effectiveModules(limits.features, parseJson(org.settings));
 
-  await redis.set(cacheKey, JSON.stringify(limits), 'EX', 300); // 5 min cache
+  // Cache for 5 minutes, or until the trial / paid period ends if that's sooner
+  const ttl = end && end > now ? Math.max(1, Math.min(300, Math.ceil((end.getTime() - now.getTime()) / 1000))) : 300;
+  await redis.set(cacheKey, JSON.stringify(limits), 'EX', ttl);
   return limits;
 }
 

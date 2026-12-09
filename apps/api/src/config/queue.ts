@@ -27,6 +27,7 @@ export const voiceCampaignQueue = new Queue('voice-campaign', defaultOpts);
 export const voiceDialQueue = new Queue('voice-dial', defaultOpts);
 export const voiceEventsQueue = new Queue('voice-events', defaultOpts);
 export const voicePostCallQueue = new Queue('voice-post-call', defaultOpts);
+export const billingQueue = new Queue('billing', defaultOpts);
 
 export const queues = {
   emailSend: emailSendQueue,
@@ -53,4 +54,5 @@ export const queues = {
   voiceDial: voiceDialQueue,
   voiceEvents: voiceEventsQueue,
   voicePostCall: voicePostCallQueue,
+  billing: billingQueue,
 };

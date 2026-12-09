@@ -17,7 +17,7 @@ export default function AboutPage() {
       <PageHero
         eyebrow="About us"
         title={<>AI-powered marketing for <GradientText>every business</GradientText></>}
-        subtitle={`${SITE.name} is an all-in-one marketing platform. Email, WhatsApp, social, automation and analytics work together, with AI doing the heavy lifting.`}
+        subtitle={`${SITE.name} is an all-in-one marketing platform for Indian businesses. Email, WhatsApp, AI calling, leads, social and automation work together, with AI doing the heavy lifting.`}
       />
 
       <section className="px-6 py-16">
@@ -26,13 +26,13 @@ export default function AboutPage() {
             <h2 className="font-display text-3xl font-bold text-slate-900">Our story</h2>
             <div className="mt-6 space-y-4 leading-relaxed text-slate-600">
               <p>
-                We started {SITE.name} after watching small teams struggle with too many tools: one for email, another for WhatsApp, a third for social posts and spreadsheets to hold it all together.
+                We started {SITE.name} after watching small teams struggle with too many tools: one for email, another for WhatsApp, a third for social posts, a calling team that never caught up with the leads, and spreadsheets to hold it all together.
               </p>
               <p>
-                So we built one place for all of it. Contacts, campaigns, chats, posts and results live together. Rabbit AI, our built-in AI, writes emails and posts in your brand voice and answers customers, so your team can focus on the conversations that matter.
+                So we built one place for all of it. Contacts, campaigns, chats, calls, leads and results live together. Rabbit AI, our built-in AI, writes in your brand voice, answers customers on WhatsApp and calls your leads in their own language, so your team can focus on the conversations that close sales.
               </p>
               <p>
-                Today we help shops, service businesses and agencies send better campaigns, reply faster and grow their customer base without needing a marketing department.
+                Today we help online stores, clinics, real estate and education teams, service businesses and agencies reply faster, follow up on every lead and grow without needing a marketing department, at prices that make sense for a growing Indian business.
               </p>
             </div>
           </Reveal>
@@ -40,7 +40,7 @@ export default function AboutPage() {
             {[
               { icon: Target, title: 'Our mission', text: 'Give every business the marketing power of a big company.' },
               { icon: Rocket, title: 'Our approach', text: 'One platform, AI in every step and real people when you need help.' },
-              { icon: Users, title: 'Who we serve', text: 'Shops, service businesses, startups and agencies.' },
+              { icon: Users, title: 'Who we serve', text: 'Online stores, local and service businesses, sales teams and agencies.' },
               { icon: Globe, title: 'Where we work', text: 'Serving businesses across India and beyond.' },
             ].map((c) => (
               <div key={c.title} className="rounded-2xl border border-slate-200 bg-white p-5">
@@ -75,12 +75,12 @@ export default function AboutPage() {
           <Sparkles className="mx-auto h-8 w-8 text-rose-600" />
           <h2 className="mt-4 font-display text-2xl font-bold text-slate-900 sm:text-3xl">How we use AI</h2>
           <p className="mx-auto mt-4 max-w-2xl leading-relaxed text-slate-600">
-            Rabbit AI is powered by Claude from Anthropic. It writes from the brand voice and business information you give it, never invents prices or offers, follows reply limits and passes any chat it is unsure about to your team. Every plan includes a clear monthly AI credit allowance, and you can switch the WhatsApp bot off for any number at any time.
+            Rabbit AI is powered by Claude from Anthropic. It writes from the brand voice and business information you give it, never invents prices or offers, follows reply limits and passes any chat it is unsure about to your team. AI calling agents always offer a person or a call-back, and stop calling anyone who asks them to. Every plan includes a clear monthly AI credit allowance, and you can switch the WhatsApp bot off for any number at any time.
           </p>
         </Reveal>
       </section>
 
-      <CtaBanner title="Let’s grow together" subtitle="Tell us about your business. We would love to show you what Rabbit Growth can do." />
+      <CtaBanner title="Let’s grow together" subtitle="Try Rabbit Growth free for 14 days, or tell us about your business and we will show you what it can do." />
     </SiteLayout>
   );
 }

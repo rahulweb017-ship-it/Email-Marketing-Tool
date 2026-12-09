@@ -96,14 +96,15 @@ export default function VoiceDashboardPage() {
           <h2 className="font-semibold text-gray-900 dark:text-gray-100 mb-3">Minutes this month</h2>
           <div className="text-3xl font-semibold text-gray-900 dark:text-gray-100">
             {usage.minutes_used.toLocaleString('en-IN')}
-            <span className="text-base font-normal text-gray-500"> / {usage.minutes_limit < 0 ? 'unlimited' : usage.minutes_limit.toLocaleString('en-IN')}</span>
+            <span className="text-base font-normal text-gray-500"> / {usage.minutes_limit < 0 || usage.minutes_limit >= 1e11 ? 'unlimited' : usage.minutes_limit.toLocaleString('en-IN')}</span>
           </div>
-          {usage.minutes_limit > 0 && (
+          {usage.minutes_limit > 0 && usage.minutes_limit < 1e11 && (
             <div className="h-2 bg-gray-100 dark:bg-gray-700 rounded-full mt-3 overflow-hidden">
               <div className={`h-full ${minutePct > 90 ? 'bg-red-500' : 'bg-violet-500'}`} style={{ width: `${minutePct}%` }} />
             </div>
           )}
-          <p className="text-xs text-gray-500 mt-3">Up to {usage.max_concurrent_calls} calls at once · {usage.max_voice_numbers} numbers on your plan. Billed per started minute.</p>
+          <p className="text-xs text-gray-500 mt-3">Up to {usage.max_concurrent_calls} calls at once · {usage.max_voice_numbers} numbers on your plan. Billed per started minute.{' '}
+            <Link to="/settings?tab=billing" className="text-primary-600 hover:underline">More minutes</Link></p>
         </div>
 
         <div className={`${cardCls} p-5`}>

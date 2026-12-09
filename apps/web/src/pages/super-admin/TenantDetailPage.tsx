@@ -64,15 +64,51 @@ export default function TenantDetailPage() {
     }
   };
 
-  const handlePlanChange = async (planId: string) => {
+  // Billing form: base plan, add-on modules, period and end date
+  const [bill, setBill] = useState({ plan_id: '', addon_plan_ids: [] as string[], cycle: '' as '' | 'trial' | 'monthly' | 'yearly', end: '' });
+  const [savingBill, setSavingBill] = useState(false);
+  useEffect(() => {
+    if (!tenant) return;
+    const end = tenant.plan_cycle === 'trial' ? tenant.trial_ends_at : tenant.plan_expires_at;
+    setBill({
+      plan_id: tenant.plan_id || '',
+      addon_plan_ids: tenant.addon_plan_ids || [],
+      cycle: tenant.plan_cycle || '',
+      end: end ? toLocalInput(end) : '',
+    });
+  }, [tenant]);
+
+  const saveBilling = async (override?: Partial<typeof bill>) => {
     if (!id) return;
+    const b = { ...bill, ...override };
+    if (b.cycle && !b.end) { addToast('Set an end date, or choose "No end date"', 'error'); return; }
+    setSavingBill(true);
     try {
-      const { data } = await updateTenant(id, { plan_id: planId });
+      const end = b.end ? new Date(b.end).toISOString() : null;
+      const { data } = await updateTenant(id, {
+        plan_id: b.plan_id || null,
+        addon_plan_ids: b.addon_plan_ids,
+        plan_cycle: b.cycle || null,
+        trial_ends_at: b.cycle === 'trial' ? end : null,
+        plan_expires_at: b.cycle && b.cycle !== 'trial' ? end : null,
+      });
       setTenant(data);
-      addToast('Plan updated', 'success');
-    } catch {
-      addToast('Failed to update plan', 'error');
+      addToast('Billing saved', 'success');
+    } catch (err: any) {
+      addToast(err.response?.data?.message || 'Failed to save billing', 'error');
+    } finally {
+      setSavingBill(false);
     }
+  };
+
+  /** New end date: from the current end if it's still ahead, otherwise from now */
+  const extend = (months: number) => {
+    const now = new Date();
+    const cur = bill.end ? new Date(bill.end) : null;
+    const from = cur && cur > now ? cur : now;
+    const next = new Date(from);
+    next.setMonth(next.getMonth() + months);
+    setBill({ ...bill, cycle: months >= 12 ? 'yearly' : 'monthly', end: toLocalInput(next.toISOString()) });
   };
 
   const handleResetPassword = async (userId: string) => {
@@ -200,7 +236,15 @@ export default function TenantDetailPage() {
           <StatCard icon={Users} label="Users" value={tenant.usage?.active_users || 0} limit={tenant.plan_max_users} />
           <div className="bg-white dark:bg-gray-800 rounded-xl p-5 shadow-sm border border-gray-200 dark:border-gray-700">
             <span className="text-sm text-gray-500 dark:text-gray-400">Plan</span>
-            <div className="text-lg font-bold text-gray-900 dark:text-white mt-1">{tenant.plan_name || 'None'}</div>
+            <div className="text-lg font-bold text-gray-900 dark:text-white mt-1">
+              {[tenant.billing?.plan_display_name, ...(tenant.billing?.addon_names || [])].filter(Boolean).join(' + ') || 'None'}
+            </div>
+            {tenant.billing && (
+              <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+                <span className={`rounded-full px-2 py-0.5 font-medium ${STATE_TONE[tenant.billing.state] || ''}`}>{tenant.billing.state}</span>
+                {tenant.billing.period_end && <span className="text-gray-500">{tenant.billing.state === 'paused' ? 'ended' : 'until'} {new Date(tenant.billing.period_end).toLocaleDateString('en-IN')}</span>}
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -283,17 +327,63 @@ export default function TenantDetailPage() {
       {tab === 'settings' && (
         <div className="space-y-6 max-w-lg">
           <div className="bg-white dark:bg-gray-800 rounded-xl p-6 shadow-sm border border-gray-200 dark:border-gray-700">
-            <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Plan Assignment</h3>
-            <select
-              value={tenant.plan_id || ''}
-              onChange={(e) => handlePlanChange(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
-            >
-              <option value="">No Plan</option>
-              {plans.map((p: any) => (
-                <option key={p.id} value={p.id}>{p.display_name} - {p.max_contacts} contacts, {p.max_emails_per_month} emails/mo</option>
-              ))}
-            </select>
+            <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-1">Plan & billing</h3>
+            <p className="text-xs text-gray-500 dark:text-gray-400 mb-4">
+              Now: <b>{tenant.billing?.state || '—'}</b>{tenant.billing?.period_end ? ` · ${tenant.billing.state === 'paused' ? 'ended' : 'until'} ${new Date(tenant.billing.period_end).toLocaleString('en-IN')}` : ' · no end date'}.
+              Customer payments are approved in Plan requests; use this for hand changes.
+            </p>
+            <div className="space-y-3">
+              <label className="block">
+                <span className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Base plan</span>
+                <select value={bill.plan_id} onChange={(e) => setBill({ ...bill, plan_id: e.target.value })}
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
+                  <option value="">No base plan (modules only)</option>
+                  {plans.filter((p: any) => p.kind !== 'module').map((p: any) => (
+                    <option key={p.id} value={p.id}>{p.display_name}{p.kind === 'legacy' ? ' (legacy)' : ''}</option>
+                  ))}
+                </select>
+              </label>
+              <div>
+                <span className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Add-on modules</span>
+                <div className="flex flex-wrap gap-3 text-sm text-gray-700 dark:text-gray-300">
+                  {plans.filter((p: any) => p.kind === 'module').map((p: any) => (
+                    <label key={p.id} className="flex items-center gap-1.5">
+                      <input type="checkbox" checked={bill.addon_plan_ids.includes(p.id)}
+                        onChange={(e) => setBill({ ...bill, addon_plan_ids: e.target.checked ? [...bill.addon_plan_ids, p.id] : bill.addon_plan_ids.filter((x) => x !== p.id) })} />
+                      {p.display_name}
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block">
+                  <span className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Period</span>
+                  <select value={bill.cycle} onChange={(e) => setBill({ ...bill, cycle: e.target.value as typeof bill.cycle })}
+                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
+                    <option value="">No end date (never paused)</option>
+                    <option value="trial">Free trial</option>
+                    <option value="monthly">Monthly</option>
+                    <option value="yearly">Yearly</option>
+                  </select>
+                </label>
+                <label className="block">
+                  <span className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Ends</span>
+                  <input type="datetime-local" value={bill.end} disabled={!bill.cycle} onChange={(e) => setBill({ ...bill, end: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-white disabled:opacity-50" />
+                </label>
+              </div>
+              <div className="flex flex-wrap gap-2 text-xs">
+                <button type="button" onClick={() => extend(1)} className="px-2.5 py-1 rounded border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700">+1 month</button>
+                <button type="button" onClick={() => extend(12)} className="px-2.5 py-1 rounded border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700">+1 year</button>
+                <button type="button" disabled={savingBill}
+                  onClick={() => { if (confirm('Pause this organization now? Only Plan & billing will work until a plan is paid.')) saveBilling({ cycle: bill.cycle || 'monthly', end: toLocalInput(new Date().toISOString()) }); }}
+                  className="px-2.5 py-1 rounded border border-red-300 text-red-700 hover:bg-red-50 dark:border-red-800 dark:text-red-400 dark:hover:bg-red-900/20">Pause now</button>
+              </div>
+            </div>
+            <button onClick={() => saveBilling()} disabled={savingBill}
+              className="mt-4 px-4 py-2 text-sm bg-red-600 hover:bg-red-700 text-white rounded-lg disabled:opacity-50">
+              {savingBill ? 'Saving...' : 'Save billing'}
+            </button>
           </div>
 
           <div className="bg-white dark:bg-gray-800 rounded-xl p-6 shadow-sm border border-gray-200 dark:border-gray-700">
@@ -354,6 +444,20 @@ export default function TenantDetailPage() {
       )}
     </div>
   );
+}
+
+const STATE_TONE: Record<string, string> = {
+  trial: 'bg-blue-100 text-blue-700',
+  active: 'bg-green-100 text-green-700',
+  legacy: 'bg-gray-100 text-gray-700',
+  paused: 'bg-red-100 text-red-700',
+};
+
+/** ISO date → value for <input type="datetime-local"> in local time */
+function toLocalInput(iso: string) {
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 function StatCard({ icon: Icon, label, value, limit }: { icon: any; label: string; value: number; limit?: number }) {

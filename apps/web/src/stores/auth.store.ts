@@ -15,7 +15,20 @@ interface User {
   modules?: Record<string, { enabled: boolean; in_plan: boolean; switched_on: boolean }>;
   /** New org whose admin hasn't done the first-time setup yet (/welcome) */
   onboarding_required?: boolean;
+  /** From /auth/me: trial / active / paused (legacy = never ends) and the dates */
+  billing?: {
+    state: 'trial' | 'active' | 'paused' | 'legacy';
+    cycle: string | null;
+    plan_display_name: string | null;
+    addon_names: string[];
+    trial_ends_at: string | null;
+    plan_expires_at: string | null;
+    period_end: string | null;
+  };
 }
+
+/** The plan a new sign-up tries for 14 days: a bundle name or their own modules. */
+export type SignupChoice = { plan?: string; modules?: string[] };
 
 interface AuthState {
   user: User | null;
@@ -23,7 +36,7 @@ interface AuthState {
   isLoading: boolean;
   isImpersonating: boolean;
   login: (email: string, password: string) => Promise<void>;
-  register: (orgName: string, name: string, email: string, password: string) => Promise<void>;
+  register: (orgName: string, name: string, email: string, password: string, choice?: SignupChoice) => Promise<void>;
   logout: () => void;
   loadUser: () => Promise<void>;
   startImpersonation: (tokens: { access_token: string; refresh_token: string }, user: User) => void;
@@ -45,8 +58,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     await get().loadUser();
   },
 
-  register: async (orgName, name, email, password) => {
-    const { data } = await api.post('/auth/register', { org_name: orgName, name, email, password });
+  register: async (orgName, name, email, password, choice) => {
+    const { data } = await api.post('/auth/register', { org_name: orgName, name, email, password, ...choice });
     localStorage.setItem('access_token', data.access_token);
     localStorage.setItem('refresh_token', data.refresh_token);
     set({ user: data.user, isAuthenticated: true });

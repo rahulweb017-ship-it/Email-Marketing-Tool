@@ -5,6 +5,9 @@ export const registerSchema = z.object({
   name: z.string().min(2).max(100),
   email: z.string().email(),
   password: z.string().min(8).max(128),
+  /** 14-day free trial of this plan (bundle name) or these modules; Pro if neither */
+  plan: z.string().trim().max(50).optional(),
+  modules: z.array(z.enum(['email', 'whatsapp', 'social', 'voice'])).max(4).optional(),
 });
 
 export const loginSchema = z.object({

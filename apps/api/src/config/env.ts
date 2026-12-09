@@ -81,4 +81,11 @@ export const env = {
   SARVAM_API_KEY: process.env.SARVAM_API_KEY || '',
   SARVAM_STT_MODEL: process.env.SARVAM_STT_MODEL || 'saaras:v4',
   SARVAM_TTS_MODEL: process.env.SARVAM_TTS_MODEL || 'bulbul:v3',
+
+  // How customers pay for a plan (manual for now: UPI or bank transfer, then a super-admin approves)
+  BILLING_UPI_ID: process.env.BILLING_UPI_ID || '',
+  BILLING_PAYEE_NAME: process.env.BILLING_PAYEE_NAME || 'Rabbit Growth',
+  // Shown as-is; write \n for new lines, e.g. "Account name: …\nA/c no: …\nIFSC: …"
+  BILLING_BANK_DETAILS: (process.env.BILLING_BANK_DETAILS || '').replace(/\\n/g, '\n'),
+  BILLING_CONTACT_EMAIL: process.env.BILLING_CONTACT_EMAIL || '',
 } as const;

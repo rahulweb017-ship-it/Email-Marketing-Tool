@@ -40,6 +40,7 @@ import { voiceWebhookRouter } from './modules/voice/voice.webhook.js';
 import { mediaRouter } from './modules/media/media.controller.js';
 import { aiRouter } from './modules/ai/ai.controller.js';
 import { leadsRouter, leadsWebhookRouter } from './modules/leads/leads.controller.js';
+import { billingRouter } from './modules/billing/billing.controller.js';
 import { publicEnquiryRouter, enquiryAdminRouter } from './modules/enquiries/enquiry.controller.js';
 import { confirmSubscription } from './modules/lists/list.service.js';
 import { AppError } from './shared/middleware/error-handler.js';
@@ -103,6 +104,7 @@ app.use('/api/v1/voice', voiceRouter);
 app.use('/api/v1/media', mediaRouter);
 app.use('/api/v1/ai', aiRouter);
 app.use('/api/v1/leads', leadsRouter);
+app.use('/api/v1/billing', billingRouter);
 
 // Public confirm endpoint (accessible via /api/v1 for frontend)
 app.get('/api/v1/confirm/:token', async (req, res) => {

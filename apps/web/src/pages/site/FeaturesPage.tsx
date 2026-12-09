@@ -12,10 +12,10 @@ export default function FeaturesPage() {
       <PageHero
         eyebrow="Features"
         title={<>One AI-powered platform for <GradientText>all your marketing</GradientText></>}
-        subtitle="Email, WhatsApp, social publishing, automation, contacts and analytics, with Rabbit AI built into every step. Pick a feature to see how it works."
+        subtitle="Email, WhatsApp, AI calling, leads, online stores, social publishing, automation and analytics, with Rabbit AI built into every step. Pick a feature to see how it works."
       >
-        <PrimaryButton to="/register">Book a free demo</PrimaryButton>
-        <SecondaryButton to="/contact">Ask a question</SecondaryButton>
+        <PrimaryButton to="/signup">Start free trial</PrimaryButton>
+        <SecondaryButton to="/pricing">See pricing</SecondaryButton>
       </PageHero>
 
       <section className="px-6 pb-12">
@@ -60,7 +60,7 @@ export default function FeaturesPage() {
         </div>
       </section>
 
-      <CtaBanner title="See it with your own data" subtitle="Book a short demo and we will walk you through the features that matter to your business." />
+      <CtaBanner title="Try every feature free" subtitle="Start a 14-day free trial of any plan, or book a short demo and we will walk you through the features that matter to your business." />
     </SiteLayout>
   );
 }

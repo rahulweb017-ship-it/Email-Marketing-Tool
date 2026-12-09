@@ -13,6 +13,7 @@ import { createEngagementScorerWorker } from './workers/engagement-scorer.worker
 import { createSocialPublisherWorker } from './workers/social-publisher.worker.js';
 import { createSocialMetricsWorker } from './workers/social-metrics.worker.js';
 import { createLeadQualifyWorker } from './workers/lead-qualify.worker.js';
+import { createBillingWorker } from './workers/billing.worker.js';
 import { createWhatsAppAiWorker, createWhatsAppCampaignWorker, createWhatsAppInboundWorker, createWhatsAppStoreWorker } from './workers/whatsapp.worker.js';
 import { createVoiceCampaignWorker, createVoiceDialWorker, createVoiceEventsWorker, createVoicePostCallWorker } from './workers/voice.worker.js';
 
@@ -52,6 +53,7 @@ const workers = [
   createWhatsAppAiWorker(),
   createWhatsAppStoreWorker(),
   createLeadQualifyWorker(),
+  createBillingWorker(),
   createVoiceCampaignWorker(),
   createVoiceDialWorker(),
   createVoiceEventsWorker(),
@@ -121,6 +123,10 @@ async function setupRepeatableJobs() {
   await queues.voiceDial.upsertJobScheduler('sweep-stale-calls', {
     every: VOICE_SWEEP_INTERVAL_MS,
   }, { data: {} });
+
+  await queues.billing.upsertJobScheduler('billing-tick', {
+    every: 60 * 60_000,
+  }, { data: {}, opts: { removeOnComplete: true, removeOnFail: 100 } });
 
   await queues.leadQualify.upsertJobScheduler('lead-follow-up', {
     every: 5 * 60_000,

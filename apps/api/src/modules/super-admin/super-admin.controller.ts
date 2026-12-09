@@ -1,3 +1,4 @@
+import { billingAdminRouter } from '../billing/billing.controller.js';
 import { Router } from 'express';
 import type { Request, Response, NextFunction } from 'express';
 import { authenticate, requireSuperAdmin } from '../auth/auth.middleware.js';
@@ -18,6 +19,7 @@ export const superAdminRouter = Router();
 
 // All routes require super admin auth
 superAdminRouter.use(authenticate, requireSuperAdmin);
+superAdminRouter.use(billingAdminRouter);
 
 // ============================================================
 // DASHBOARD

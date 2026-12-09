@@ -47,7 +47,7 @@ export default function ModuleGate({ children }: { children: React.ReactNode }) 
       </h1>
       <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
         {!inPlan
-          ? 'Upgrade your plan to use it.'
+          ? 'Choose a plan that includes it to use it. Nothing you made here was deleted.'
           : isAdmin
             ? 'Your organization switched this off to keep the app simple. Nothing in it was deleted, and anything already scheduled kept running.'
             : 'An admin in your organization switched this off. Ask them to turn it on in Settings → Modules.'}
@@ -60,6 +60,13 @@ export default function ModuleGate({ children }: { children: React.ReactNode }) 
           </button>
           <Link to="/settings?tab=modules" className="px-4 py-2 text-sm rounded-lg border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300">
             All modules
+          </Link>
+        </div>
+      )}
+      {!inPlan && (
+        <div className="mt-5 flex justify-center">
+          <Link to="/settings?tab=billing" className="px-4 py-2 text-sm rounded-lg bg-primary-600 text-white hover:bg-primary-700">
+            {isAdmin ? 'See plans' : 'Plan & billing'}
           </Link>
         </div>
       )}

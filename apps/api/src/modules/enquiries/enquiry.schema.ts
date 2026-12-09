@@ -9,6 +9,9 @@ export const ENQUIRY_INTERESTS = [
   'transactional',
   'analytics',
   'templates',
+  'ai_calling',
+  'leads',
+  'stores',
 ] as const;
 
 export const ENQUIRY_STATUSES = ['new', 'contacted', 'converted', 'closed'] as const;
