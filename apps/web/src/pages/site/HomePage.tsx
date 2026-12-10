@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useInView } from 'framer-motion';
 import {
   Sparkles, Bot, CheckCheck, Upload, Palette, Workflow, TrendingUp, ShieldCheck, Gauge, HeartHandshake,
   ChevronDown, Mail, MessageCircle, Share2, ArrowUpRight, ArrowRight, UserCheck, Zap, PenLine, BarChart3, Flame,
@@ -890,35 +890,125 @@ const FAQS = [
   { q: 'Can I bring my existing contacts?', a: 'Yes. Upload any CSV file. Columns are matched automatically, and contacts can have an email address, a phone number or both.' },
 ];
 
+const AI_NODES = [
+  { icon: Mail, label: 'Email', tone: 'from-sky-500 to-blue-600', task: 'Wrote your Diwali email and picked the better subject line', meta: '42% opened' },
+  { icon: MessageCircle, label: 'WhatsApp', tone: 'from-emerald-500 to-green-600', task: 'Replied to Ananya about 40 blackout curtains with a bulk price', meta: 'in 8 seconds' },
+  { icon: PhoneCall, label: 'AI calls', tone: 'from-rose-500 to-fuchsia-600', task: 'Called Rohit in Hindi and booked a site visit for Saturday', meta: 'Hot lead' },
+  { icon: Share2, label: 'Social', tone: 'from-violet-500 to-indigo-600', task: 'Designed an Instagram post for the weekend sale', meta: 'Scheduled for 7 PM' },
+  { icon: Flame, label: 'Leads', tone: 'from-orange-500 to-red-600', task: 'Scored 48 new leads and flagged the 6 hot ones', meta: 'Sent to your team' },
+  { icon: BarChart3, label: 'Reports', tone: 'from-amber-500 to-orange-500', task: 'Wrote your weekly report: WhatsApp drove 62% of sales', meta: 'In your inbox' },
+];
+
 function AiOrb() {
-  const orbit = [Mail, MessageCircle, PhoneCall, PenLine, Share2, UserCheck, Zap];
+  const ref = useRef<HTMLDivElement>(null);
+  const inView = useInView(ref, { margin: '-80px' });
+  const [active, setActive] = useState(0);
+  useEffect(() => {
+    if (!inView) return;
+    const id = setInterval(() => setActive((a) => (a + 1) % AI_NODES.length), 2800);
+    return () => clearInterval(id);
+  }, [inView]);
+
+  const C = 200, R = 150;
+  const nodes = AI_NODES.map((n, i) => {
+    const a = ((-60 + i * 60) * Math.PI) / 180;
+    const x = C + R * Math.cos(a), y = C + R * Math.sin(a);
+    // Gentle curve: bend the spoke sideways at its midpoint
+    const mx = (C + x) / 2 - Math.sin(a) * 22, my = (C + y) / 2 + Math.cos(a) * 22;
+    return { ...n, x, y, path: `M${C},${C} Q${mx.toFixed(1)},${my.toFixed(1)} ${x.toFixed(1)},${y.toFixed(1)}` };
+  });
+  const cur = nodes[active];
+
   return (
-    <div className="relative mx-auto aspect-square w-full max-w-md">
-      <div aria-hidden className="absolute inset-[18%] rounded-full bg-gradient-to-br from-brand-500 via-rose-500 to-amber-400 opacity-60 blur-3xl" />
-      <motion.div
-        className="absolute inset-[30%] flex items-center justify-center rounded-full border border-white/40 bg-gradient-to-br from-brand-500 via-brand-600 to-rose-600 shadow-[0_0_80px_rgba(204,0,0,0.35)]"
-        animate={{ scale: [1, 1.05, 1] }}
-        transition={{ duration: 4, repeat: Infinity, ease: 'easeInOut' }}
-      >
-        <Sparkles className="h-14 w-14 text-white" />
-      </motion.div>
-      <div className="absolute inset-[8%] rounded-full border border-dashed border-slate-200" />
-      <motion.div className="absolute inset-[8%]" animate={{ rotate: 360 }} transition={{ duration: 40, repeat: Infinity, ease: 'linear' }}>
-        {orbit.map((Icon, i) => {
-          const angle = (i / orbit.length) * Math.PI * 2;
-          return (
-            <motion.span
-              key={i}
-              className="absolute flex h-12 w-12 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-2xl border border-slate-200 bg-white shadow-lg"
-              style={{ left: `${50 + 50 * Math.cos(angle)}%`, top: `${50 + 50 * Math.sin(angle)}%` }}
-              animate={{ rotate: -360 }}
-              transition={{ duration: 40, repeat: Infinity, ease: 'linear' }}
-            >
-              <Icon className="h-5 w-5 text-brand-700" />
+    <div ref={ref} className="mx-auto w-full max-w-lg">
+      <div className="relative aspect-square w-full">
+        <div aria-hidden className="absolute inset-[28%] rounded-full bg-gradient-to-br from-brand-500 via-rose-500 to-amber-400 opacity-35 blur-3xl" />
+
+        <svg viewBox="0 0 400 400" className="absolute inset-0 h-full w-full" aria-hidden>
+          <defs>
+            <linearGradient id="ai-beam" x1="0" x2="1" y1="0" y2="1">
+              <stop offset="0%" stopColor="#dc2626" />
+              <stop offset="100%" stopColor="#f59e0b" />
+            </linearGradient>
+            <radialGradient id="ai-dot">
+              <stop offset="0%" stopColor="#fff" />
+              <stop offset="45%" stopColor="#f43f5e" />
+              <stop offset="100%" stopColor="#f43f5e" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          <circle cx={C} cy={C} r={R} fill="none" stroke="#cbd5e1" strokeDasharray="3 7" />
+          <circle cx={C} cy={C} r={R * 0.62} fill="none" stroke="#f1f5f9" />
+          {nodes.map((n, i) => (
+            <g key={n.label}>
+              <path d={n.path} fill="none" stroke="#fecdd3" strokeWidth="2" strokeDasharray="2 5" strokeLinecap="round" />
+              {/* A pulse always travels out along every spoke */}
+              <circle r="5" fill="url(#ai-dot)">
+                <animateMotion dur="2.4s" begin={`${i * 0.4}s`} repeatCount="indefinite" path={n.path} />
+              </circle>
+            </g>
+          ))}
+          <motion.path key={active} d={cur.path} fill="none" stroke="url(#ai-beam)" strokeWidth="3.5" strokeLinecap="round"
+            initial={{ pathLength: 0, opacity: 1 }} animate={{ pathLength: 1, opacity: 1 }} transition={{ duration: 0.6, ease: 'easeOut' }} />
+        </svg>
+
+        {/* Core */}
+        <div className="absolute inset-[34%] flex items-center justify-center">
+          {[0, 1, 2].map((d) => (
+            <motion.span key={d} aria-hidden className="absolute inset-0 rounded-full border-2 border-brand-400/50"
+              animate={{ scale: [1, 1.9], opacity: [0.6, 0] }} transition={{ duration: 3, repeat: Infinity, delay: d, ease: 'easeOut' }} />
+          ))}
+          <motion.span aria-hidden className="absolute -inset-1.5 rounded-full bg-[conic-gradient(from_0deg,#dc2626,#f59e0b,#ec4899,#dc2626)] opacity-80 blur-[2px]"
+            animate={{ rotate: 360 }} transition={{ duration: 6, repeat: Infinity, ease: 'linear' }} />
+          <div className="relative flex h-full w-full flex-col items-center justify-center rounded-full bg-gradient-to-br from-brand-600 via-brand-700 to-rose-700 text-white shadow-[0_0_80px_rgba(204,0,0,0.45)]">
+            <motion.span animate={{ rotate: [0, 12, -8, 0], scale: [1, 1.12, 1] }} transition={{ duration: 2.8, repeat: Infinity, ease: 'easeInOut' }}>
+              <Sparkles className="h-9 w-9 sm:h-11 sm:w-11" />
             </motion.span>
+            <span className="mt-1 font-display text-sm font-bold sm:text-base">Rabbit AI</span>
+            <span className="mt-1 flex items-end gap-0.5" aria-hidden>
+              {[0, 1, 2, 3, 4].map((b) => (
+                <motion.span key={b} className="w-1 rounded-full bg-white/80" animate={{ height: [4, 12, 4] }} transition={{ duration: 0.9, repeat: Infinity, delay: b * 0.12 }} />
+              ))}
+            </span>
+          </div>
+        </div>
+
+        {/* Channels */}
+        {nodes.map((n, i) => {
+          const on = i === active;
+          return (
+            <button key={n.label} type="button" onClick={() => setActive(i)} aria-label={`${n.label}: ${n.task}`}
+              className="absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-1.5"
+              style={{ left: `${(n.x / 400) * 100}%`, top: `${(n.y / 400) * 100}%` }}>
+              <motion.span animate={{ scale: on ? 1.15 : 1 }} transition={{ type: 'spring', stiffness: 260, damping: 18 }}
+                className={clsx('relative flex h-12 w-12 items-center justify-center rounded-2xl border shadow-lg transition-colors sm:h-14 sm:w-14',
+                  on ? clsx('border-transparent bg-gradient-to-br text-white shadow-brand-900/20', n.tone) : 'border-slate-200 bg-white text-slate-600')}>
+                {on && <motion.span aria-hidden className={clsx('absolute -inset-1 rounded-[18px] bg-gradient-to-br opacity-40 blur-md', n.tone)} initial={{ opacity: 0 }} animate={{ opacity: 0.4 }} />}
+                <n.icon className="relative h-5 w-5 sm:h-6 sm:w-6" />
+              </motion.span>
+              <span className={clsx('rounded-full px-2 py-0.5 text-[11px] font-semibold transition-colors', on ? 'bg-slate-900 text-white' : 'bg-white/80 text-slate-500')}>{n.label}</span>
+            </button>
           );
         })}
-      </motion.div>
+      </div>
+
+      {/* What the AI just did */}
+      <div className="relative -mt-2 h-[92px]">
+        <AnimatePresence mode="wait">
+          <motion.div key={active} initial={{ opacity: 0, y: 14, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.3 }}
+            className="flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-xl shadow-slate-900/5">
+            <span className={clsx('flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br', cur.tone)}><cur.icon className="h-5 w-5 text-white" /></span>
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" /> Rabbit AI · just now
+              </span>
+              <span className="mt-0.5 block text-sm font-semibold leading-snug text-slate-900">{cur.task}</span>
+            </span>
+            <span className="hidden shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 sm:flex">
+              <CheckCheck className="h-3.5 w-3.5" /> {cur.meta}
+            </span>
+          </motion.div>
+        </AnimatePresence>
+      </div>
     </div>
   );
 }
