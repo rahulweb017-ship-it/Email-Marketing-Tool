@@ -133,21 +133,254 @@ function FloatingStat({ className, icon: Icon, title, value, tone }: {
   );
 }
 
-function Hero() {
+/** Counts up from 0 to `to` when `active` becomes true. */
+function useCountUp(to: number, active: boolean, ms = 1600) {
+  const [v, setV] = useState(0);
+  useEffect(() => {
+    if (!active) { setV(0); return; }
+    let raf = 0;
+    const start = performance.now();
+    const tick = (t: number) => {
+      const p = Math.min(1, (t - start) / ms);
+      setV(Math.round(to * (1 - Math.pow(1 - p, 3))));
+      if (p < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [to, active, ms]);
+  return v;
+}
+
+const GROWTH = [12, 15, 14, 21, 26, 25, 34, 41, 47, 58, 66, 82];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+function GrowthVisual() {
+  const revenue = useCountUp(1840000, true, 2000);
+  const leads = useCountUp(312, true, 1800);
+  const W = 460, H = 190;
+  const pts = GROWTH.map((g, i) => [(i / (GROWTH.length - 1)) * W, H - (g / 90) * H] as const);
+  const line = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+  const area = `${line} L${W},${H} L0,${H} Z`;
+  const [lx, ly] = pts[pts.length - 1];
   return (
-    <section className="relative overflow-hidden pt-32 pb-20 sm:pt-40 lg:pb-28">
+    <div className="relative">
+      <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl shadow-brand-900/10">
+        <div className="flex items-start justify-between">
+          <div>
+            <p className="text-xs font-medium text-slate-500">Revenue from marketing · this year</p>
+            <p className="mt-1 font-display text-3xl font-extrabold tracking-tight text-slate-900 tabular-nums">₹{revenue.toLocaleString('en-IN')}</p>
+          </div>
+          <motion.span initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 1.6 }}
+            className="flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700">
+            <TrendingUp className="h-3.5 w-3.5" /> 6.8x
+          </motion.span>
+        </div>
+        <svg viewBox={`0 -10 ${W} ${H + 30}`} className="mt-5 w-full overflow-visible" aria-hidden>
+          <defs>
+            <linearGradient id="growth-fill" x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0%" stopColor="#e11d48" stopOpacity="0.28" />
+              <stop offset="100%" stopColor="#e11d48" stopOpacity="0" />
+            </linearGradient>
+            <linearGradient id="growth-line" x1="0" x2="1" y1="0" y2="0">
+              <stop offset="0%" stopColor="#f59e0b" />
+              <stop offset="100%" stopColor="#dc2626" />
+            </linearGradient>
+          </defs>
+          {[0.25, 0.5, 0.75].map((f) => <line key={f} x1="0" x2={W} y1={H * f} y2={H * f} stroke="#e2e8f0" strokeDasharray="4 6" />)}
+          <motion.path d={area} fill="url(#growth-fill)" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.9, duration: 1 }} />
+          <motion.path d={line} fill="none" stroke="url(#growth-line)" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"
+            initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 1.8, ease: 'easeInOut' }} />
+          <motion.g initial={{ opacity: 0, scale: 0 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 1.8 }} style={{ transformOrigin: `${lx}px ${ly}px` }}>
+            <circle cx={lx} cy={ly} r="12" fill="#dc2626" opacity="0.18"><animate attributeName="r" values="8;16;8" dur="2s" repeatCount="indefinite" /></circle>
+            <circle cx={lx} cy={ly} r="6" fill="#dc2626" stroke="white" strokeWidth="2.5" />
+          </motion.g>
+          {MONTHS.map((m, i) => i % 2 === 0 && (
+            <text key={m} x={(i / (MONTHS.length - 1)) * W} y={H + 18} fontSize="11" fill="#94a3b8" textAnchor={i === 0 ? 'start' : 'middle'}>{m}</text>
+          ))}
+        </svg>
+        <div className="mt-4 grid grid-cols-3 gap-3">
+          {[
+            { icon: Flame, label: 'New leads', value: `+${leads}%`, tone: 'text-rose-600 bg-rose-50' },
+            { icon: MessageCircle, label: 'WhatsApp replies', value: '< 10 sec', tone: 'text-emerald-600 bg-emerald-50' },
+            { icon: Mail, label: 'Email opens', value: '48%', tone: 'text-sky-600 bg-sky-50' },
+          ].map((s, i) => (
+            <motion.div key={s.label} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.4 + i * 0.15 }} className="rounded-2xl bg-slate-50 p-3">
+              <span className={clsx('flex h-7 w-7 items-center justify-center rounded-lg', s.tone)}><s.icon className="h-3.5 w-3.5" /></span>
+              <p className="mt-2 text-sm font-bold text-slate-900 tabular-nums">{s.value}</p>
+              <p className="text-[11px] text-slate-500">{s.label}</p>
+            </motion.div>
+          ))}
+        </div>
+      </div>
+      <FloatingStat className="-left-16 top-[42%]" icon={UserCheck} title="Lead won" value="₹1,28,000 · Agarwal Homes" tone="bg-gradient-to-br from-emerald-500 to-teal-600" />
+      <FloatingStat className="-right-6 -bottom-12" icon={Zap} title="Automation ran" value="2,140 follow-ups sent" tone="bg-gradient-to-br from-amber-500 to-orange-500" />
+    </div>
+  );
+}
+
+const DASH_CHANNELS = [
+  { icon: Mail, label: 'Email', tone: 'from-sky-500 to-blue-600', pos: '-left-10 top-6', from: { x: -60, y: -20 } },
+  { icon: MessageCircle, label: 'WhatsApp', tone: 'from-emerald-500 to-green-600', pos: '-left-14 top-1/2', from: { x: -80, y: 0 } },
+  { icon: PhoneCall, label: 'AI calls', tone: 'from-rose-500 to-fuchsia-600', pos: '-left-6 -bottom-5', from: { x: -60, y: 40 } },
+  { icon: Share2, label: 'Social', tone: 'from-violet-500 to-indigo-600', pos: '-right-8 top-10', from: { x: 60, y: -20 } },
+  { icon: Flame, label: 'Leads', tone: 'from-orange-500 to-red-600', pos: '-right-10 bottom-16', from: { x: 80, y: 30 } },
+];
+
+function DashboardVisual() {
+  return (
+    <div className="relative">
+      <motion.div initial={{ opacity: 0, scale: 0.94, rotateX: 8 }} animate={{ opacity: 1, scale: 1, rotateX: 0 }} transition={{ duration: 0.7 }} style={{ transformPerspective: 1200 }}>
+        <ScreenshotFrame shot={SCREENS.dashboard} eager />
+      </motion.div>
+      {DASH_CHANNELS.map((c, i) => (
+        <motion.div key={c.label} initial={{ opacity: 0, ...c.from, scale: 0.6 }} animate={{ opacity: 1, x: 0, y: 0, scale: 1 }} transition={{ delay: 0.5 + i * 0.18, type: 'spring', stiffness: 140, damping: 14 }}
+          className={clsx('absolute hidden sm:block', c.pos)}>
+          <motion.span animate={{ y: [0, -6, 0] }} transition={{ duration: 3 + i * 0.4, repeat: Infinity, ease: 'easeInOut' }}
+            className="flex items-center gap-2 rounded-full border border-slate-200 bg-white py-1.5 pl-1.5 pr-3.5 text-xs font-semibold text-slate-800 shadow-xl">
+            <span className={clsx('flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br', c.tone)}><c.icon className="h-3.5 w-3.5 text-white" /></span>
+            {c.label}
+          </motion.span>
+        </motion.div>
+      ))}
+      <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.6 }}
+        className="absolute -bottom-7 left-1/2 hidden -translate-x-1/2 items-center gap-2 rounded-full bg-slate-900 px-4 py-2 text-xs font-semibold text-white shadow-xl sm:flex">
+        <Check className="h-3.5 w-3.5 text-emerald-400" /> Replaces 5 separate tools
+      </motion.div>
+    </div>
+  );
+}
+
+const SELLER_PINGS = [
+  { icon: ShoppingBag, title: 'New order on WhatsApp', value: '₹2,499 · Bandhani dupatta', tone: 'from-emerald-500 to-green-600', pos: 'left-2 top-3 sm:-left-10 sm:top-8' },
+  { icon: CheckCheck, title: 'COD order #4512', value: 'Confirmed by customer', tone: 'from-amber-500 to-orange-500', pos: '-right-8 top-1/3' },
+  { icon: IndianRupee, title: 'Abandoned cart recovered', value: '₹1,299 paid by UPI', tone: 'from-rose-500 to-fuchsia-600', pos: 'left-2 bottom-3 sm:-left-6 sm:bottom-10' },
+];
+
+function SellerVisual() {
+  return (
+    <div className="relative">
+      <motion.div initial={{ opacity: 0, scale: 1.04 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.8 }}
+        className="overflow-hidden rounded-3xl border border-slate-200 shadow-2xl shadow-brand-900/10">
+        <img src="/site/hero/online-seller.jpg" alt="Small online business owner packing orders and checking her phone" width={1100} height={733} className="aspect-[4/3] w-full object-cover" />
+      </motion.div>
+      {SELLER_PINGS.map((p, i) => (
+        <motion.div key={p.title} initial={{ opacity: 0, y: 16, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ delay: 0.6 + i * 0.7, type: 'spring', stiffness: 160, damping: 16 }}
+          className={clsx('absolute', p.pos, i === 1 ? 'hidden sm:block' : '')}>
+          <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white/95 px-4 py-3 shadow-xl backdrop-blur">
+            <span className={clsx('flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br', p.tone)}><p.icon className="h-4 w-4 text-white" /></span>
+            <span>
+              <span className="block text-[11px] text-slate-500">{p.title}</span>
+              <span className="block text-sm font-semibold text-slate-900">{p.value}</span>
+            </span>
+          </div>
+        </motion.div>
+      ))}
+    </div>
+  );
+}
+
+function AiVisual() {
+  return (
+    <div className="relative">
+      <AiChatDemo />
+      <FloatingStat className="-left-12 bottom-20" icon={PhoneCall} title="AI call finished" value="Hot lead · Brochure sent" tone="bg-gradient-to-br from-rose-500 to-fuchsia-600" />
+      <FloatingStat className="-right-6 -top-14" icon={PenLine} title="Campaign written by AI" value="Diwali sale · ready to send" tone="bg-gradient-to-br from-violet-500 to-indigo-600" />
+    </div>
+  );
+}
+
+const HERO_SLIDES = [
+  {
+    key: 'growth', tab: 'Grow faster', icon: TrendingUp,
+    eyebrow: 'Built for Indian businesses', to: '/features',
+    title: <>Grow your business with <GradientText>one AI marketing team</GradientText></>,
+    text: 'Turn every enquiry into a sale. Rabbit Growth brings in leads, follows up on time and shows you exactly which marketing makes you money.',
+    visual: GrowthVisual,
+  },
+  {
+    key: 'dashboard', tab: 'One dashboard', icon: BarChart3,
+    eyebrow: 'Email, WhatsApp, calls, social and leads', to: '/features/analytics',
+    title: <>All your marketing. <GradientText>One simple dashboard.</GradientText></>,
+    text: 'Stop jumping between five apps and ten spreadsheets. Send campaigns, answer chats, track calls and close leads from one screen your whole team can use.',
+    visual: DashboardVisual,
+  },
+  {
+    key: 'ai', tab: 'AI that works for you', icon: Sparkles,
+    eyebrow: 'New: AI calling in 5 Indian languages', to: '/features/ai-calling',
+    title: <>One AI tool that works like <GradientText>a full marketing team</GradientText></>,
+    text: 'Rabbit AI writes your campaigns, replies on WhatsApp in seconds, calls your leads in Hindi or English and tells you who is ready to buy. Day and night.',
+    visual: AiVisual,
+  },
+  {
+    key: 'sell', tab: 'Sell more online', icon: ShoppingBag,
+    eyebrow: 'For Shopify and WooCommerce stores', to: '/features/online-stores',
+    title: <>More orders, fewer returns, <GradientText>on autopilot</GradientText></>,
+    text: 'Confirm COD orders on WhatsApp, win back abandoned carts and collect payments by UPI. Your store keeps selling while you sleep.',
+    visual: SellerVisual,
+  },
+];
+
+const SLIDE_MS = 7000;
+
+function Hero() {
+  const [active, setActive] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [reduced, setReduced] = useState(false);
+  const [cycle, setCycle] = useState(0);
+
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    setReduced(mq.matches);
+    const on = () => setReduced(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+
+  useEffect(() => {
+    if (paused || reduced) return;
+    const id = setTimeout(() => setActive((a) => (a + 1) % HERO_SLIDES.length), SLIDE_MS);
+    return () => clearTimeout(id);
+  }, [active, paused, reduced, cycle]);
+
+  const go = (i: number) => { setActive(i); setCycle((c) => c + 1); };
+  const slide = HERO_SLIDES[active];
+  const Visual = slide.visual;
+
+  // Swipe on touch screens
+  const [touchX, setTouchX] = useState<number | null>(null);
+  const onTouchEnd = (x: number) => {
+    if (touchX === null) return;
+    const dx = x - touchX;
+    if (Math.abs(dx) > 50) go((active + (dx < 0 ? 1 : HERO_SLIDES.length - 1)) % HERO_SLIDES.length);
+    setTouchX(null);
+  };
+
+  return (
+    <section
+      className="relative overflow-hidden pt-32 pb-20 sm:pt-40 lg:pb-24"
+      aria-roledescription="carousel" aria-label="What Rabbit Growth does"
+      onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}
+      onFocus={(e) => { if (e.target.matches(':focus-visible')) setPaused(true); }} onBlur={() => setPaused(false)}
+      onTouchStart={(e) => setTouchX(e.touches[0].clientX)} onTouchEnd={(e) => onTouchEnd(e.changedTouches[0].clientX)}
+    >
       <Backdrop />
       <div className="relative mx-auto grid max-w-7xl items-center gap-14 px-6 lg:grid-cols-[1.05fr_1fr]">
-        <Reveal>
-          <Link to="/features/ai-calling" className="group inline-flex">
-            <Eyebrow>New: AI calling in 5 Indian languages <ArrowRight className="ml-1 inline h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" /></Eyebrow>
-          </Link>
-          <h1 className="mt-6 font-display text-4xl font-extrabold leading-[1.08] tracking-tight text-slate-900 sm:text-5xl lg:text-6xl">
-            Grow your business with <GradientText>one AI marketing team</GradientText>
-          </h1>
-          <p className="mt-6 max-w-xl text-lg leading-relaxed text-slate-600">
-            Email, WhatsApp, AI calling, leads, social media and automation in one simple app. Rabbit AI writes your campaigns, replies to customers, calls your leads and tells you who is ready to buy.
-          </p>
+        <div>
+          {/* All slides share one grid cell, so the height never jumps between slides */}
+          <div className="grid">
+            {HERO_SLIDES.map((s, i) => (
+              <div key={s.key} aria-hidden={i !== active}
+                className={clsx('[grid-area:1/1] transition-all duration-500', i === active ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-3 opacity-0')}>
+                <Link to={s.to} tabIndex={i === active ? 0 : -1} className="group inline-flex">
+                  <Eyebrow>{s.eyebrow} <ArrowRight className="ml-1 inline h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" /></Eyebrow>
+                </Link>
+                {i === 0
+                  ? <h1 className="mt-6 font-display text-4xl font-extrabold leading-[1.08] tracking-tight text-slate-900 sm:text-5xl lg:text-6xl">{s.title}</h1>
+                  : <p className="mt-6 font-display text-4xl font-extrabold leading-[1.08] tracking-tight text-slate-900 sm:text-5xl lg:text-6xl">{s.title}</p>}
+                <p className="mt-6 max-w-xl text-lg leading-relaxed text-slate-600">{s.text}</p>
+              </div>
+            ))}
+          </div>
           <div className="mt-8 flex flex-wrap gap-3">
             <PrimaryButton to="/signup">Start {SITE.trialDays}-day free trial</PrimaryButton>
             <SecondaryButton to="/pricing">See pricing</SecondaryButton>
@@ -160,14 +393,40 @@ function Hero() {
           <p className="mt-4 text-sm text-slate-500">
             Prefer a walkthrough? <Link to="/register" className="font-medium text-brand-700 underline-offset-2 hover:underline">Book a free demo</Link>
           </p>
-        </Reveal>
+        </div>
 
-        <Reveal delay={0.15} className="relative mx-auto w-full max-w-lg">
+        <div className="relative mx-auto w-full max-w-xl">
           <div aria-hidden className="absolute -inset-6 rounded-[40px] bg-gradient-to-tr from-brand-500/20 via-rose-500/10 to-amber-400/20 blur-2xl" />
-          <AiChatDemo />
-          <FloatingStat className="-left-12 bottom-20" icon={PhoneCall} title="AI call finished" value="Hot lead · Brochure sent" tone="bg-gradient-to-br from-rose-500 to-fuchsia-600" />
-          <FloatingStat className="-right-6 -top-14" icon={ShoppingBag} title="COD order #4512" value="Confirmed on WhatsApp" tone="bg-gradient-to-br from-amber-500 to-orange-500" />
-        </Reveal>
+          <div className="relative flex min-h-[380px] items-center sm:min-h-[460px]">
+            <AnimatePresence mode="wait">
+              <motion.div key={slide.key} className="w-full"
+                initial={{ opacity: 0, x: 40 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -40 }} transition={{ duration: 0.45, ease: 'easeOut' }}>
+                <Visual />
+              </motion.div>
+            </AnimatePresence>
+          </div>
+        </div>
+      </div>
+
+      <div className="relative mx-auto mt-14 max-w-7xl px-6">
+        <div role="tablist" aria-label="Choose a slide" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {HERO_SLIDES.map((s, i) => (
+            <button key={s.key} type="button" role="tab" aria-selected={i === active} onClick={() => go(i)}
+              className={clsx('group relative overflow-hidden rounded-2xl border px-4 py-3 text-left transition',
+                i === active ? 'border-brand-200 bg-white shadow-lg shadow-brand-900/5' : 'border-slate-200 bg-white/60 hover:bg-white')}>
+              <span className={clsx('flex items-center gap-2 text-sm font-semibold', i === active ? 'text-brand-700' : 'text-slate-600 group-hover:text-slate-900')}>
+                <s.icon className="h-4 w-4" /> {s.tab}
+              </span>
+              <span className="absolute inset-x-0 bottom-0 h-1 bg-slate-100">
+                {i === active && (
+                  <motion.span key={`${active}-${cycle}-${paused}`} className="block h-full bg-gradient-to-r from-brand-500 to-rose-500"
+                    initial={{ width: reduced || paused ? '100%' : '0%' }} animate={{ width: '100%' }}
+                    transition={{ duration: reduced || paused ? 0 : SLIDE_MS / 1000, ease: 'linear' }} />
+                )}
+              </span>
+            </button>
+          ))}
+        </div>
       </div>
     </section>
   );
