@@ -942,20 +942,24 @@ function AiOrb() {
             <g key={n.label}>
               <path d={n.path} fill="none" stroke="#fecdd3" strokeWidth="2" strokeDasharray="2 5" strokeLinecap="round" />
               {/* A pulse always travels out along every spoke */}
-              <circle r="5" fill="url(#ai-dot)">
+              <circle r="5" fill="url(#ai-dot)" opacity="0">
                 <animateMotion dur="2.4s" begin={`${i * 0.4}s`} repeatCount="indefinite" path={n.path} />
+                <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.2;0.75;1" dur="2.4s" begin={`${i * 0.4}s`} repeatCount="indefinite" />
               </circle>
             </g>
           ))}
-          <motion.path key={active} d={cur.path} fill="none" stroke="url(#ai-beam)" strokeWidth="3.5" strokeLinecap="round"
-            initial={{ pathLength: 0, opacity: 1 }} animate={{ pathLength: 1, opacity: 1 }} transition={{ duration: 0.6, ease: 'easeOut' }} />
+          <AnimatePresence>
+            <motion.path key={active} d={cur.path} fill="none" stroke="url(#ai-beam)" strokeWidth="3.5" strokeLinecap="round"
+              initial={{ pathLength: 0, opacity: 1 }} animate={{ pathLength: 1, opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.5 } }}
+              transition={{ duration: 0.7, ease: 'easeInOut' }} />
+          </AnimatePresence>
         </svg>
 
         {/* Core */}
         <div className="absolute inset-[34%] flex items-center justify-center">
           {[0, 1, 2].map((d) => (
             <motion.span key={d} aria-hidden className="absolute inset-0 rounded-full border-2 border-brand-400/50"
-              animate={{ scale: [1, 1.9], opacity: [0.6, 0] }} transition={{ duration: 3, repeat: Infinity, delay: d, ease: 'easeOut' }} />
+              initial={{ scale: 1, opacity: 0 }} animate={{ scale: [1, 1.9], opacity: [0, 0.45, 0] }} transition={{ duration: 4.5, times: [0, 0.2, 1], repeat: Infinity, delay: d * 1.5, ease: 'linear' }} />
           ))}
           <motion.span aria-hidden className="absolute -inset-1.5 rounded-full bg-[conic-gradient(from_0deg,#dc2626,#f59e0b,#ec4899,#dc2626)] opacity-80 blur-[2px]"
             animate={{ rotate: 360 }} transition={{ duration: 6, repeat: Infinity, ease: 'linear' }} />
