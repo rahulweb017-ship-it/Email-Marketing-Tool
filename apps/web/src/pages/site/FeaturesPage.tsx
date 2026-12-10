@@ -2,8 +2,8 @@ import { Link } from 'react-router-dom';
 import { ArrowUpRight, Check } from 'lucide-react';
 import clsx from 'clsx';
 import SiteLayout from '../../components/site/SiteLayout';
-import { ComingSoonBadge, CtaBanner, GradientText, PageHero, PrimaryButton, Reveal, SecondaryButton, usePageTitle } from '../../components/site/ui';
-import { FEATURES } from '../../components/site/siteData';
+import { ComingSoonBadge, CtaBanner, GradientText, PageHero, PrimaryButton, Reveal, ScreenshotFrame, SecondaryButton, usePageTitle } from '../../components/site/ui';
+import { FEATURES, FEATURE_SCREENS } from '../../components/site/siteData';
 
 export default function FeaturesPage() {
   usePageTitle('Features');
@@ -54,6 +54,13 @@ export default function FeaturesPage() {
                     </li>
                   ))}
                 </ul>
+                {FEATURE_SCREENS[f.slug] && (
+                  <Link to={`/features/${f.slug}`} aria-label={`See ${f.name}`} className="relative mt-8 block lg:col-span-2 lg:mt-10">
+                    <div className="max-h-[22rem] overflow-hidden rounded-2xl [mask-image:linear-gradient(to_bottom,black_70%,transparent)]">
+                      <ScreenshotFrame shot={FEATURE_SCREENS[f.slug]} className="shadow-xl transition group-hover:-translate-y-1" />
+                    </div>
+                  </Link>
+                )}
               </div>
             </Reveal>
           ))}

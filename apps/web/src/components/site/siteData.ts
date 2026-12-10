@@ -294,3 +294,45 @@ export const AI_ROADMAP: { title: string; text: string }[] = [
   { title: 'Social messages inbox', text: 'Instagram and Facebook messages answered from the same inbox as WhatsApp.' },
   { title: 'AI lead follow-up on autopilot', text: 'Rabbit AI greets every new lead on WhatsApp within seconds and asks the qualifying questions for you.' },
 ];
+
+/** Screenshot of the app. Taken with made-up sample data (a fictional shop), never a real customer's account. */
+export interface Screenshot {
+  src: string;
+  alt: string;
+  /** Short label shown in the browser frame's address bar */
+  label: string;
+}
+
+export const SCREENS = {
+  dashboard: { src: '/site/screens/dashboard.jpg', alt: 'Rabbit Growth dashboard with emails, WhatsApp, calls and leads at a glance', label: 'Dashboard' },
+  campaigns: { src: '/site/screens/campaigns.jpg', alt: 'Email campaigns list with sent, opened and clicked counts', label: 'Email campaigns' },
+  whatsapp: { src: '/site/screens/whatsapp-inbox.jpg', alt: 'WhatsApp team inbox with a customer chat, assignment and notes', label: 'WhatsApp inbox' },
+  aiCall: { src: '/site/screens/ai-call.jpg', alt: 'AI call summary with the transcript and the details the AI picked up', label: 'AI call summary' },
+  leads: { src: '/site/screens/leads.jpg', alt: 'Leads pipeline board from new to won', label: 'Leads pipeline' },
+} satisfies Record<string, Screenshot>;
+
+/** Which screenshot each feature shows. Features without one keep their icon card. */
+export const FEATURE_SCREENS: Record<string, Screenshot> = {
+  'email-campaigns': SCREENS.campaigns,
+  whatsapp: SCREENS.whatsapp,
+  'online-stores': SCREENS.whatsapp,
+  'ai-calling': SCREENS.aiCall,
+  leads: SCREENS.leads,
+  'ai-assistant': SCREENS.dashboard,
+  analytics: SCREENS.dashboard,
+};
+
+export interface Testimonial {
+  quote: string;
+  name: string;
+  role: string;
+  company: string;
+  /** Optional photo or logo, e.g. /site/customers/acme.png */
+  photo?: string;
+}
+
+/**
+ * Real customer quotes only, each added with the customer's permission.
+ * The testimonials section on the home page stays hidden while this list is empty.
+ */
+export const TESTIMONIALS: Testimonial[] = [];

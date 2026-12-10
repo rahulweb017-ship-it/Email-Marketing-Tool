@@ -2,8 +2,8 @@ import { Link, Navigate, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowUpRight, Check, Rocket } from 'lucide-react';
 import clsx from 'clsx';
 import SiteLayout from '../../components/site/SiteLayout';
-import { Backdrop, ComingSoonBadge, CtaBanner, Eyebrow, PrimaryButton, Reveal, SecondaryButton, SectionHeading, usePageTitle } from '../../components/site/ui';
-import { FEATURES } from '../../components/site/siteData';
+import { Backdrop, ComingSoonBadge, CtaBanner, Eyebrow, PrimaryButton, Reveal, ScreenshotFrame, SecondaryButton, SectionHeading, usePageTitle } from '../../components/site/ui';
+import { FEATURES, FEATURE_SCREENS } from '../../components/site/siteData';
 
 export default function FeatureDetailPage() {
   const { slug } = useParams<{ slug: string }>();
@@ -13,6 +13,7 @@ export default function FeatureDetailPage() {
 
   const others = FEATURES.filter((f) => f.slug !== feature.slug).slice(0, 3);
   const Icon = feature.icon;
+  const shot = FEATURE_SCREENS[feature.slug];
 
   return (
     <SiteLayout>
@@ -51,6 +52,16 @@ export default function FeatureDetailPage() {
           </Reveal>
         </div>
       </section>
+
+      {shot && (
+        <section className="px-6 pb-4">
+          <Reveal className="relative mx-auto max-w-6xl">
+            <div aria-hidden className={clsx('absolute -inset-x-8 -inset-y-4 rounded-[3rem] bg-gradient-to-br opacity-20 blur-3xl', feature.gradient)} />
+            <ScreenshotFrame shot={shot} className="relative" />
+            <p className="mt-3 text-center text-xs text-slate-500">Shown with sample data from a made-up shop.</p>
+          </Reveal>
+        </section>
+      )}
 
       <section className="px-6 py-20">
         <SectionHeading title="What you get" subtitle={feature.short} />

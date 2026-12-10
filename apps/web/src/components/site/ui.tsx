@@ -1,9 +1,9 @@
 import { useEffect, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Lock, Quote } from 'lucide-react';
 import clsx from 'clsx';
-import { SITE } from './siteData';
+import { SITE, TESTIMONIALS, type Screenshot } from './siteData';
 
 export function usePageTitle(title: string) {
   useEffect(() => {
@@ -176,5 +176,63 @@ export function Field({ label, required, children, hint }: { label: string; requ
       {children}
       {hint && <span className="mt-1 block text-xs text-slate-500">{hint}</span>}
     </label>
+  );
+}
+
+/** A screenshot of the app inside a simple browser window frame. */
+export function ScreenshotFrame({ shot, className, eager }: { shot: Screenshot; className?: string; eager?: boolean }) {
+  return (
+    <figure className={clsx('overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl shadow-slate-900/10 ring-1 ring-slate-900/5', className)}>
+      <div className="flex items-center gap-3 border-b border-slate-200 bg-slate-50 px-4 py-2.5">
+        <div className="flex gap-1.5" aria-hidden>
+          <span className="h-2.5 w-2.5 rounded-full bg-red-400" />
+          <span className="h-2.5 w-2.5 rounded-full bg-amber-400" />
+          <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
+        </div>
+        <div className="flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-md bg-white px-3 py-1 text-xs text-slate-500 ring-1 ring-slate-200">
+          <Lock className="h-3 w-3 shrink-0" aria-hidden />
+          <span className="truncate">{SITE.name} · {shot.label}</span>
+        </div>
+        <span className="hidden w-12 sm:block" aria-hidden />
+      </div>
+      <img
+        src={shot.src}
+        alt={shot.alt}
+        width={1440}
+        height={900}
+        loading={eager ? 'eager' : 'lazy'}
+        decoding="async"
+        className="block h-auto w-full"
+      />
+    </figure>
+  );
+}
+
+/** Customer quotes. Renders nothing until real quotes are added to TESTIMONIALS in siteData.ts. */
+export function Testimonials() {
+  if (TESTIMONIALS.length === 0) return null;
+  return (
+    <section className="px-6 py-20">
+      <SectionHeading eyebrow="Customers" title="What our customers say" />
+      <div className="mx-auto mt-12 grid max-w-6xl gap-5 md:grid-cols-2 lg:grid-cols-3">
+        {TESTIMONIALS.map((t, i) => (
+          <Reveal key={t.name + t.company} delay={(i % 3) * 0.06} className="h-full">
+            <figure className="flex h-full flex-col rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+              <Quote className="h-6 w-6 text-brand-500" aria-hidden />
+              <blockquote className="mt-4 flex-1 leading-relaxed text-slate-700">{t.quote}</blockquote>
+              <figcaption className="mt-6 flex items-center gap-3">
+                {t.photo
+                  ? <img src={t.photo} alt="" loading="lazy" className="h-10 w-10 rounded-full object-cover" />
+                  : <span className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-100 font-semibold text-brand-700">{t.name.charAt(0)}</span>}
+                <span>
+                  <span className="block text-sm font-semibold text-slate-900">{t.name}</span>
+                  <span className="block text-xs text-slate-500">{t.role}, {t.company}</span>
+                </span>
+              </figcaption>
+            </figure>
+          </Reveal>
+        ))}
+      </div>
+    </section>
   );
 }

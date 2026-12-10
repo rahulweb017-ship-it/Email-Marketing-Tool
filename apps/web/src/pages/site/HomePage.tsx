@@ -10,9 +10,9 @@ import {
 import clsx from 'clsx';
 import SiteLayout from '../../components/site/SiteLayout';
 import {
-  Backdrop, ComingSoonBadge, CtaBanner, Eyebrow, GradientText, PrimaryButton, Reveal, SecondaryButton, SectionHeading, usePageTitle,
+  Backdrop, ComingSoonBadge, CtaBanner, Eyebrow, GradientText, PrimaryButton, Reveal, ScreenshotFrame, SecondaryButton, SectionHeading, Testimonials, usePageTitle,
 } from '../../components/site/ui';
-import { AI_ROADMAP, FEATURES, SITE } from '../../components/site/siteData';
+import { AI_ROADMAP, FEATURES, SCREENS, SITE } from '../../components/site/siteData';
 import { billingApi, formatINR, type Plan } from '../../api/billing';
 
 const CHATS = [
@@ -285,6 +285,47 @@ const USE_CASES = [
     links: [{ to: '/features/ai-assistant', label: 'Rabbit AI' }, { to: '/features/email-campaigns', label: 'Email' }],
   },
 ];
+
+const TOUR = [
+  { key: 'dashboard', label: 'Dashboard', icon: BarChart3, shot: SCREENS.dashboard, to: '/features/analytics', text: 'Emails, WhatsApp, calls and new leads for today on one screen, with Rabbit AI telling you what needs attention.' },
+  { key: 'email', label: 'Email', icon: Mail, shot: SCREENS.campaigns, to: '/features/email-campaigns', text: 'Every campaign with its sent, opened and clicked counts. Schedule the next one or A/B test a subject line.' },
+  { key: 'whatsapp', label: 'WhatsApp inbox', icon: MessageCircle, shot: SCREENS.whatsapp, to: '/features/whatsapp', text: 'One shared inbox for your team. Assign chats, leave private notes, reply with saved answers and send payment links.' },
+  { key: 'calls', label: 'AI calls', icon: PhoneCall, shot: SCREENS.aiCall, to: '/features/ai-calling', text: 'Every AI call with a summary, the full transcript and the details it picked up, like budget, location and visit date.' },
+  { key: 'leads', label: 'Leads', icon: Flame, shot: SCREENS.leads, to: '/features/leads', text: 'Every enquiry from every channel on one board, from new to won, with follow-up reminders and deal values.' },
+];
+
+function ProductTour() {
+  const [active, setActive] = useState(TOUR[0].key);
+  const item = TOUR.find((t) => t.key === active)!;
+  return (
+    <section className="relative px-6 py-24 sm:py-28">
+      <SectionHeading eyebrow="Take a look inside" title={<>Everything in <GradientText>one place</GradientText></>} subtitle="This is the real app, shown here with sample data from a made-up shop." />
+      <div className="mx-auto mt-12 max-w-6xl">
+        <div role="tablist" aria-label="Product screens" className="flex gap-2 overflow-x-auto pb-2 sm:justify-center">
+          {TOUR.map((t) => (
+            <button key={t.key} role="tab" aria-selected={active === t.key} type="button" onClick={() => setActive(t.key)}
+              className={clsx('flex shrink-0 items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium transition',
+                active === t.key ? 'border-brand-600 bg-brand-600 text-white shadow-lg shadow-brand-600/20' : 'border-slate-200 bg-white text-slate-700 hover:border-brand-300')}>
+              <t.icon className="h-4 w-4" /> {t.label}
+            </button>
+          ))}
+        </div>
+        <p className="mx-auto mt-6 max-w-2xl text-center text-slate-600">
+          {item.text}{' '}
+          <Link to={item.to} className="inline-flex items-center gap-0.5 font-semibold text-brand-700 hover:underline">Learn more <ArrowUpRight className="h-4 w-4" /></Link>
+        </p>
+        <div className="relative mt-8">
+          <div aria-hidden className="absolute -inset-x-10 -inset-y-6 rounded-[3rem] bg-gradient-to-br from-brand-200/50 via-fuchsia-100/40 to-sky-100/50 blur-3xl" />
+          <AnimatePresence mode="wait">
+            <motion.div key={item.key} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }} transition={{ duration: 0.25 }} className="relative">
+              <ScreenshotFrame shot={item.shot} />
+            </motion.div>
+          </AnimatePresence>
+        </div>
+      </div>
+    </section>
+  );
+}
 
 function UseCases() {
   const [active, setActive] = useState(USE_CASES[0].key);
@@ -662,11 +703,13 @@ export default function HomePage() {
     <SiteLayout>
       <Hero />
       <Channels />
+      <ProductTour />
       <FeatureGrid />
       <UseCases />
       <AiCalling />
       <AiSection />
       <HowItWorks />
+      <Testimonials />
       <PricingTeaser />
       <WhyUs />
       <Roadmap />
