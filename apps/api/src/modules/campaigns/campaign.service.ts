@@ -1,5 +1,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import { db } from '../../config/database.js';
+import { fromDomain as domainOf } from '../sending-domains/sending-domains.utils.js';
+import { notVerifiedMessage } from '../sending/providers/rabbit.provider.js';
 import { AppError } from '../../shared/middleware/error-handler.js';
 import type { PaginationParams } from '../../shared/utils/pagination.js';
 import type { CreateCampaignInput, UpdateCampaignInput } from './campaign.schema.js';
@@ -218,7 +220,7 @@ export async function validateCampaignReadyToSend(campaign: Record<string, unkno
 
   // 6. Validate provider exists and From domain matches
   const { provider, config } = await resolveSendingProvider(orgId, campaign.sending_config_id as string | null);
-  validateFromDomain(campaign.email_from as string, config);
+  await validateFromDomain(orgId, campaign.email_from as string, config);
 
   // 7. Test provider connection
   try {
@@ -345,7 +347,14 @@ async function resolveSendingProvider(orgId: string, sendingConfigId?: string | 
  * Validate that the From Email domain matches the SMTP provider's authenticated domain.
  * Prevents rejection by mail servers enforcing sender alignment.
  */
-function validateFromDomain(emailFrom: string, config: Record<string, unknown>) {
+async function validateFromDomain(orgId: string, emailFrom: string, config: Record<string, unknown>) {
+  if (config.provider === 'rabbit') {
+    // Rabbit Growth Mail sends only from the org's verified domains
+    const domain = domainOf(emailFrom);
+    const ok = await db('sending_domains').where({ org_id: orgId, domain, status: 'verified' }).first();
+    if (!ok) throw new AppError(400, notVerifiedMessage(domain));
+    return;
+  }
   const settings = (config.settings || {}) as Record<string, unknown>;
   const providerEmail = (settings.from_email || settings.username || '') as string;
   if (!providerEmail || !providerEmail.includes('@')) return; // can't validate API-based providers
@@ -372,7 +381,7 @@ export async function sendTestEmail(orgId: string, campaignId: string, emails: s
 
   // Resolve provider, validate domain, and test connection
   const { provider, config } = await resolveSendingProvider(orgId, campaign.sending_config_id);
-  validateFromDomain(campaign.email_from, config);
+  await validateFromDomain(orgId, campaign.email_from, config);
 
   try {
     const canConnect = await provider.testConnection();

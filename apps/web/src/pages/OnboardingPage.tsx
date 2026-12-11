@@ -9,7 +9,7 @@ import { GOALS, MODULES, modulesForGoals, type GoalKey, type ModuleKey } from '.
 // What to do first, per module, on the last step
 const NEXT_STEPS: Record<ModuleKey | 'contacts', { text: string; to: string }> = {
   contacts: { text: 'Import your contacts (CSV or one by one)', to: '/contacts' },
-  email: { text: 'Set up email sending and send your first campaign', to: '/settings?tab=providers' },
+  email: { text: 'Set up email sending and send your first campaign', to: '/settings?tab=email-setup' },
   automations: { text: 'Create a welcome automation', to: '/automations' },
   whatsapp: { text: 'Connect your WhatsApp number', to: '/whatsapp/accounts' },
   voice: { text: 'Create your first AI calling agent', to: '/calls/agents' },

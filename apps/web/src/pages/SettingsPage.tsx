@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, TestTube, Trash2, Settings, Shield, ShieldCheck, FileText, Key, Webhook, Eye, Edit, ListChecks, Download, Sparkles, LayoutGrid, CreditCard } from 'lucide-react';
+import { Plus, TestTube, Trash2, Settings, Shield, ShieldCheck, FileText, Key, Webhook, Eye, Edit, ListChecks, Download, Sparkles, LayoutGrid, CreditCard, Mail, Rocket, Globe } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import ModulesPanel from '../components/settings/ModulesPanel';
 import BillingPanel from '../components/billing/BillingPanel';
@@ -15,6 +15,7 @@ import { useToastStore } from '../stores/toast.store';
 import AddProviderModal from '../components/settings/AddProviderModal';
 import EditProviderModal from '../components/settings/EditProviderModal';
 import DomainAuthWizard from '../components/settings/DomainAuthWizard';
+import EmailSetupPanel from '../components/settings/EmailSetupPanel';
 import AuditLogPanel from '../components/settings/AuditLogPanel';
 import ApiKeysPanel from '../components/settings/ApiKeysPanel';
 import OutgoingWebhooksPanel from '../components/settings/OutgoingWebhooksPanel';
@@ -22,9 +23,10 @@ import CustomFieldsPanel from '../components/settings/CustomFieldsPanel';
 import BrandVoicePanel from '../components/ai/BrandVoicePanel';
 import { getConsentOverview, getRecentConsentChanges, exportConsent } from '../api/consent';
 
-type SettingsTab = 'billing' | 'modules' | 'providers' | 'brand-ai' | 'api-keys' | 'webhooks' | 'custom-fields' | 'consent' | 'audit';
+type SettingsTab = 'email-setup' | 'billing' | 'modules' | 'providers' | 'brand-ai' | 'api-keys' | 'webhooks' | 'custom-fields' | 'consent' | 'audit';
 
 const settingsTabs: { id: SettingsTab; label: string; icon: typeof Settings }[] = [
+  { id: 'email-setup', label: 'Email setup', icon: Mail },
   { id: 'billing', label: 'Plan & billing', icon: CreditCard },
   { id: 'modules', label: 'Modules', icon: LayoutGrid },
   { id: 'providers', label: 'Providers', icon: Shield },
@@ -51,6 +53,7 @@ const providerGradients: Record<string, string> = {
   ses: 'from-amber-500 to-orange-500',
   mailgun: 'from-red-500 to-red-600',
   postmark: 'from-yellow-500 to-yellow-600',
+  rabbit: 'from-primary-500 to-primary-700',
 };
 
 export default function SettingsPage() {
@@ -58,7 +61,7 @@ export default function SettingsPage() {
   const [searchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState<SettingsTab>(() => {
     const tab = searchParams.get('tab');
-    return settingsTabs.some((t) => t.id === tab) ? tab as SettingsTab : 'providers';
+    return settingsTabs.some((t) => t.id === tab) ? tab as SettingsTab : 'email-setup';
   });
   // Follow ?tab= when a link points here while Settings is already open (e.g. "Upgrade" links)
   useEffect(() => {
@@ -187,7 +190,7 @@ export default function SettingsPage() {
 
       {/* Tabs */}
       <div className="border-b dark:border-gray-700 mb-6">
-        <nav className="flex gap-6">
+        <nav className="flex gap-6 overflow-x-auto">
           {settingsTabs.map((tab) => {
             const Icon = tab.icon;
             return (
@@ -195,7 +198,7 @@ export default function SettingsPage() {
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
                 className={clsx(
-                  'relative flex items-center gap-2 pb-3 text-sm font-medium transition-colors',
+                  'relative flex items-center gap-2 pb-3 text-sm font-medium transition-colors whitespace-nowrap',
                   activeTab === tab.id
                     ? 'text-primary-600 dark:text-primary-400'
                     : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300',
@@ -216,6 +219,7 @@ export default function SettingsPage() {
         </nav>
       </div>
 
+      {activeTab === 'email-setup' && <EmailSetupPanel onUseOwnProvider={() => setActiveTab('providers')} />}
       {activeTab === 'billing' && <BillingPanel />}
       {activeTab === 'modules' && <ModulesPanel />}
 
@@ -225,7 +229,7 @@ export default function SettingsPage() {
           <div className="flex items-center justify-between mb-4">
             <div>
               <h2 className="text-lg font-semibold dark:text-gray-100">Email Sending Providers</h2>
-              <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Configure SMTP, SendGrid, Amazon SES, Mailgun, or Postmark</p>
+              <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">Connect SMTP, SendGrid, Amazon SES, Mailgun or Postmark. Or skip passwords and send through Rabbit Growth Mail from <button onClick={() => setActiveTab('email-setup')} className="text-primary-600 hover:underline">Email setup</button>.</p>
             </div>
             <button onClick={() => setShowAdd(true)}
               className="flex items-center gap-2 px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 text-sm">
@@ -252,18 +256,25 @@ export default function SettingsPage() {
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-3">
                           <div className={`p-2 bg-gradient-to-br ${gradient} rounded-lg`}>
-                            <Shield className="h-5 w-5 text-white" />
+                            {config.provider === 'rabbit' ? <Rocket className="h-5 w-5 text-white" /> : <Shield className="h-5 w-5 text-white" />}
                           </div>
                           <div>
                             <div className="flex items-center gap-2">
                               <h3 className="font-medium dark:text-gray-100">{config.name}</h3>
-                              <Badge variant="neutral">{config.provider.toUpperCase()}</Badge>
+                              <Badge variant="neutral">{config.provider === 'rabbit' ? 'OUR SERVERS' : config.provider.toUpperCase()}</Badge>
                               {config.is_default && <Badge variant="info">Default</Badge>}
                             </div>
                             <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">Added {new Date(config.created_at).toLocaleDateString()}</p>
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
+                          {config.provider === 'rabbit' ? (
+                            <button onClick={() => setActiveTab('email-setup')}
+                              className="flex items-center gap-1.5 px-3 py-1.5 border dark:border-gray-600 rounded-lg text-sm hover:bg-gray-50 dark:hover:bg-gray-700 dark:text-gray-300"
+                              title="Sending domains">
+                              <Globe className="h-4 w-4" /> Domains
+                            </button>
+                          ) : (<>
                           <button onClick={() => setViewTarget(config)}
                             className="flex items-center gap-1.5 px-3 py-1.5 border dark:border-gray-600 rounded-lg text-sm hover:bg-gray-50 dark:hover:bg-gray-700 dark:text-gray-300"
                             title="View details">
@@ -279,6 +290,7 @@ export default function SettingsPage() {
                             title="Configure domain authentication">
                             <ShieldCheck className="h-4 w-4" />
                           </button>
+                          </>)}
                           <button onClick={() => handleTest(config.id)} disabled={testing === config.id}
                             className="flex items-center gap-1.5 px-3 py-1.5 border dark:border-gray-600 rounded-lg text-sm hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-50 dark:text-gray-300"
                             title="Test connection">

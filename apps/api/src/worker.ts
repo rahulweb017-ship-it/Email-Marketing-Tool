@@ -14,6 +14,7 @@ import { createSocialPublisherWorker } from './workers/social-publisher.worker.j
 import { createSocialMetricsWorker } from './workers/social-metrics.worker.js';
 import { createLeadQualifyWorker } from './workers/lead-qualify.worker.js';
 import { createBillingWorker } from './workers/billing.worker.js';
+import { createSendingDomainsWorker } from './workers/sending-domains.worker.js';
 import { createWhatsAppAiWorker, createWhatsAppCampaignWorker, createWhatsAppInboundWorker, createWhatsAppStoreWorker } from './workers/whatsapp.worker.js';
 import { createVoiceCampaignWorker, createVoiceDialWorker, createVoiceEventsWorker, createVoicePostCallWorker } from './workers/voice.worker.js';
 
@@ -54,6 +55,7 @@ const workers = [
   createWhatsAppStoreWorker(),
   createLeadQualifyWorker(),
   createBillingWorker(),
+  createSendingDomainsWorker(),
   createVoiceCampaignWorker(),
   createVoiceDialWorker(),
   createVoiceEventsWorker(),
@@ -125,6 +127,11 @@ async function setupRepeatableJobs() {
   }, { data: {} });
 
   await queues.billing.upsertJobScheduler('billing-tick', {
+    every: 60 * 60_000,
+  }, { data: {}, opts: { removeOnComplete: true, removeOnFail: 100 } });
+
+  // Re-checks each verified sending domain about once a day (a domain is due 20h after its last check)
+  await queues.sendingDomains.upsertJobScheduler('sending-domains-recheck', {
     every: 60 * 60_000,
   }, { data: {}, opts: { removeOnComplete: true, removeOnFail: 100 } });
 

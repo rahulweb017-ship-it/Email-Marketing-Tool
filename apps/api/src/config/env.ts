@@ -88,4 +88,15 @@ export const env = {
   // Shown as-is; write \n for new lines, e.g. "Account name: …\nA/c no: …\nIFSC: …"
   BILLING_BANK_DETAILS: (process.env.BILLING_BANK_DETAILS || '').replace(/\\n/g, '\n'),
   BILLING_CONTACT_EMAIL: process.env.BILLING_CONTACT_EMAIL || '',
+
+  // "Rabbit Growth Mail": our own mail server (Maddy). The app hands mail to a relay that listens on
+  // localhost only, and signs DKIM itself with each customer domain's key.
+  MAIL_RELAY_HOST: process.env.MAIL_RELAY_HOST || '127.0.0.1',
+  MAIL_RELAY_PORT: parseInt(process.env.MAIL_RELAY_PORT || '2525', 10),
+  // Public IP the mail server sends from; goes in customers' SPF as ip4:… (unless MAIL_SPF_INCLUDE is set)
+  MAIL_SERVER_IP: process.env.MAIL_SERVER_IP || '',
+  // Optional: a host whose SPF lists our servers, e.g. _spf.rabbitgrowth.si; customers then add include:… instead of the IP
+  MAIL_SPF_INCLUDE: process.env.MAIL_SPF_INCLUDE || '',
+  // The mail server's name (shown to customers; matches its reverse DNS)
+  MAIL_HOSTNAME: process.env.MAIL_HOSTNAME || '',
 } as const;

@@ -9,6 +9,7 @@ import RichTextEditor from '../ui/RichTextEditor';
 import SpamScoreChecker from './SpamScoreChecker';
 import clsx from 'clsx';
 import api from '../../api/client';
+import { Link } from 'react-router-dom';
 import SubjectLineSuggester from '../ai/SubjectLineSuggester';
 
 interface CampaignWizardProps {
@@ -25,7 +26,7 @@ interface CampaignWizardProps {
 
 interface ListOption { id: string; name: string; contact_count_active: number }
 interface TemplateOption { id: string; name: string; subject: string | null; body_html: string | null }
-interface ProviderOption { id: string; name: string; provider: string; is_default: boolean; is_active: boolean; from_hint?: string }
+interface ProviderOption { id: string; name: string; provider: string; is_default: boolean; is_active: boolean; from_hint?: string; domains?: string[] }
 
 type ContentTab = 'template' | 'write' | 'code';
 
@@ -108,6 +109,16 @@ export default function CampaignWizard({ isOpen, onClose, onSaved, campaign }: C
       const activeProviders = data.data.filter((p: ProviderOption) => p.is_active);
       // Fetch settings for each provider to get from_email hint
       const withHints = await Promise.all(activeProviders.map(async (p: ProviderOption) => {
+        if (p.provider === 'rabbit') {
+          // Rabbit Growth Mail sends from the org's verified domains
+          try {
+            const { data: d } = await api.get('/sending-domains');
+            const domains = (d.data as { domain: string; status: string }[]).filter((x) => x.status === 'verified').map((x) => x.domain);
+            return { ...p, domains, from_hint: domains[0] ? `info@${domains[0]}` : '' };
+          } catch {
+            return { ...p, domains: [] };
+          }
+        }
         try {
           const { data: detail } = await api.get(`/sending-configs/${p.id}`);
           const settings = detail.settings || {};
@@ -404,7 +415,7 @@ export default function CampaignWizard({ isOpen, onClose, onSaved, campaign }: C
                   </label>
                   {providers.length === 0 ? (
                     <p className="text-sm text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg p-3">
-                      No email providers configured. Please add one in Settings before sending campaigns.
+                      You haven't set up email sending yet. <Link to="/settings?tab=email-setup" className="font-medium underline">Set it up in Settings → Email setup</Link> (takes about 10 minutes).
                     </p>
                   ) : (
                     <select
@@ -422,7 +433,7 @@ export default function CampaignWizard({ isOpen, onClose, onSaved, campaign }: C
                       <option value="">Select provider...</option>
                       {providers.map((p) => (
                         <option key={p.id} value={p.id}>
-                          {p.name} ({p.provider.toUpperCase()}){p.is_default ? ' - Default' : ''}
+                          {p.name} ({p.provider === 'rabbit' ? 'our servers' : p.provider.toUpperCase()}){p.is_default ? ' - Default' : ''}
                         </option>
                       ))}
                     </select>
@@ -434,6 +445,17 @@ export default function CampaignWizard({ isOpen, onClose, onSaved, campaign }: C
                     <TextInput label="From Email" name="email_from" value={form.email_from} onChange={(v) => setForm({ ...form, email_from: v })} required placeholder="news@yourdomain.com" type="email" />
                     {(() => {
                       const selectedProvider = providers.find((p) => p.id === form.sending_config_id);
+                      if (selectedProvider?.provider === 'rabbit') {
+                        const domains = selectedProvider.domains || [];
+                        const fromDom = form.email_from?.split('@')[1]?.toLowerCase();
+                        if (domains.length === 0) {
+                          return <p className="text-xs text-amber-600 mt-1">No verified domain yet. <Link to="/settings?tab=email-setup" className="underline">Verify your domain</Link> first.</p>;
+                        }
+                        if (fromDom && !domains.includes(fromDom)) {
+                          return <p className="text-xs text-amber-600 mt-1">@{fromDom} isn&apos;t verified. Use an address on {domains.map((d) => '@' + d).join(', ')} or <Link to="/settings?tab=email-setup" className="underline">verify it</Link>.</p>;
+                        }
+                        return <p className="text-xs text-gray-400 mt-1">Any address on {domains.map((d) => '@' + d).join(', ')}</p>;
+                      }
                       const hintDomain = selectedProvider?.from_hint?.split('@')[1];
                       const fromDomain = form.email_from?.split('@')[1];
                       if (hintDomain && fromDomain && hintDomain !== fromDomain) {

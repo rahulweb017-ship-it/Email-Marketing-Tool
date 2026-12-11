@@ -6,6 +6,8 @@ import { useToastStore } from '../../stores/toast.store';
 import { PROVIDER_CONFIGS, type ProviderConfig, type ProviderPreset } from '../../config/providers';
 import { Server, Zap, Cloud, Mail, Send, ChevronRight } from 'lucide-react';
 import api from '../../api/client';
+import { useNavigate } from 'react-router-dom';
+import { Rocket } from 'lucide-react';
 
 const ICONS: Record<string, typeof Server> = { Server, Zap, Cloud, Mail, Send };
 
@@ -17,6 +19,7 @@ interface AddProviderModalProps {
 
 export default function AddProviderModal({ isOpen, onClose, onSaved }: AddProviderModalProps) {
   const addToast = useToastStore((s) => s.addToast);
+  const navigate = useNavigate();
   const [step, setStep] = useState(0);
   const [selected, setSelected] = useState<ProviderConfig | null>(null);
   const [formValues, setFormValues] = useState<Record<string, string | number | boolean>>({});
@@ -81,6 +84,17 @@ export default function AddProviderModal({ isOpen, onClose, onSaved }: AddProvid
     }>
       {step === 0 ? (
         <div className="grid grid-cols-2 gap-4">
+          <button onClick={() => { handleClose(); navigate('/settings?tab=email-setup'); }}
+            className="col-span-2 flex items-center gap-4 p-4 border-2 border-primary-500 bg-primary-50/60 dark:bg-primary-900/10 rounded-lg text-left hover:bg-primary-50 transition-colors">
+            <div className="p-2 rounded-lg bg-gradient-to-br from-primary-500 to-primary-700">
+              <Rocket className="h-6 w-6 text-white" />
+            </div>
+            <div className="flex-1">
+              <p className="font-medium">Rabbit Growth Mail <span className="ml-1 text-[11px] px-1.5 py-0.5 rounded-full bg-primary-600 text-white align-middle">Recommended</span></p>
+              <p className="text-xs text-gray-500 mt-0.5">Send through our servers from your own domain. No passwords: just add 3 DNS records.</p>
+            </div>
+            <ChevronRight className="h-4 w-4 text-gray-400" />
+          </button>
           {PROVIDER_CONFIGS.map((p) => {
             const Icon = ICONS[p.icon] || Server;
             return (

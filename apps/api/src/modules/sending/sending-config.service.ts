@@ -1,34 +1,14 @@
 import { v4 as uuidv4 } from 'uuid';
-import crypto from 'node:crypto';
 import { db } from '../../config/database.js';
-import { env } from '../../config/env.js';
+import { encrypt, decrypt } from './secret.js';
 import { AppError } from '../../shared/middleware/error-handler.js';
 import { SmtpProvider } from './providers/smtp.provider.js';
 import { SendGridProvider } from './providers/sendgrid.provider.js';
 import { MailgunProvider } from './providers/mailgun.provider.js';
 import { PostmarkProvider } from './providers/postmark.provider.js';
 import { SesProvider } from './providers/ses.provider.js';
+import { RabbitProvider } from './providers/rabbit.provider.js';
 import type { EmailProvider } from './providers/types.js';
-
-const ENCRYPTION_KEY = crypto.scryptSync(env.HMAC_SECRET, 'sending-config', 32);
-const IV_LENGTH = 16;
-
-function encrypt(text: string): string {
-  const iv = crypto.randomBytes(IV_LENGTH);
-  const cipher = crypto.createCipheriv('aes-256-cbc', ENCRYPTION_KEY, iv);
-  let encrypted = cipher.update(text, 'utf8', 'hex');
-  encrypted += cipher.final('hex');
-  return iv.toString('hex') + ':' + encrypted;
-}
-
-function decrypt(text: string): string {
-  const [ivHex, encryptedHex] = text.split(':');
-  const iv = Buffer.from(ivHex, 'hex');
-  const decipher = crypto.createDecipheriv('aes-256-cbc', ENCRYPTION_KEY, iv);
-  let decrypted = decipher.update(encryptedHex, 'hex', 'utf8');
-  decrypted += decipher.final('utf8');
-  return decrypted;
-}
 
 export async function listSendingConfigs(orgId: string) {
   const configs = await db('sending_configs').where('org_id', orgId).orderBy('created_at', 'desc');
@@ -58,8 +38,14 @@ export async function createSendingConfig(orgId: string, input: {
   settings: Record<string, unknown>;
   is_default?: boolean;
 }) {
+  if (input.provider === 'rabbit') {
+    // Our own mail server: no credentials. Access comes from the org's verified domains.
+    const existing = await db('sending_configs').where({ org_id: orgId, provider: 'rabbit' }).first();
+    if (existing) return getSendingConfig(orgId, existing.id);
+    input = { ...input, name: input.name || 'Rabbit Growth Mail', settings: {} };
+  }
   const id = uuidv4();
-  const settings_encrypted = encrypt(JSON.stringify(input.settings));
+  const settings_encrypted = encrypt(JSON.stringify(input.settings || {}));
 
   if (input.is_default) {
     // Unset other defaults
@@ -101,7 +87,7 @@ export async function updateSendingConfig(orgId: string, configId: string, input
 
   const updates: Record<string, unknown> = {};
   if (input.name !== undefined) updates.name = input.name;
-  if (input.settings !== undefined) updates.settings_encrypted = encrypt(JSON.stringify(input.settings));
+  if (input.settings !== undefined && existing.provider !== 'rabbit') updates.settings_encrypted = encrypt(JSON.stringify(input.settings));
   if (input.is_default !== undefined) {
     if (input.is_default) {
       await db('sending_configs').where({ org_id: orgId, is_default: true }).update({ is_default: false });
@@ -123,8 +109,10 @@ export async function deleteSendingConfig(orgId: string, configId: string) {
 }
 
 export function createProviderFromConfig(config: Record<string, unknown>): EmailProvider {
-  const settings = config.settings as Record<string, unknown>;
+  const settings = (config.settings || {}) as Record<string, unknown>;
   switch (config.provider) {
+    case 'rabbit':
+      return new RabbitProvider(config.org_id as string);
     case 'smtp':
       return new SmtpProvider({
         host: settings.host as string,
