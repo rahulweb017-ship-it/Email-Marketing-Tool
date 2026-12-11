@@ -1,4 +1,5 @@
 import { Worker, Job } from 'bullmq';
+import type { Knex } from 'knex';
 import { v4 as uuidv4 } from 'uuid';
 import { db } from '../config/database.js';
 import { redis } from '../config/redis.js';
@@ -90,6 +91,9 @@ async function processCampaign(job: Job<CampaignProcessJob>) {
         'contacts.first_name', 'contacts.last_name', 'contacts.company_name',
         'contacts.custom_fields', 'contacts.best_send_hour');
     if (segmentFilter) recipientQuery.whereIn('contacts.id', segmentFilter);
+    // Skip inactive people: keep anyone who opened in the last N days, plus anyone who hasn't had
+    // an email for at least a week yet (new contacts get their chance).
+    if (campaign.skip_inactive_days) skipInactive(recipientQuery, Number(campaign.skip_inactive_days));
     const recipients = await recipientQuery;
 
     // 3. Deduplicate by normalized email
@@ -122,7 +126,9 @@ async function processCampaign(job: Job<CampaignProcessJob>) {
     if (finalRecipients.length === 0) {
       await failCampaign(campaign_id, campaign.ab_test_group_id
         ? 'No recipients left for this part of the A/B test (the list may be too small).'
-        : 'No active recipients found after filtering blacklisted and opted-out contacts.');
+        : campaign.skip_inactive_days
+          ? `No recipients left: nobody on these lists opened an email in the last ${campaign.skip_inactive_days} days. Turn off "Skip people who haven't opened" to send to everyone.`
+          : 'No active recipients found after filtering blacklisted and opted-out contacts.');
       return;
     }
 
@@ -201,6 +207,21 @@ async function narrowToAbSlice<T extends { id: string }>(campaign: Record<string
   const index = variants.indexOf(campaign.id);
   if (index < 0) return recipients;
   return recipients.filter((r) => abBucket(group.id, r.id, pct, variants.length) === index);
+}
+
+/**
+ * Leaves out contacts who haven't opened in `days` days, but keeps anyone who hasn't had an email
+ * for at least a week yet (new contacts get their chance).
+ */
+export function skipInactive(query: Knex.QueryBuilder, days: number) {
+  const openedSince = new Date(Date.now() - days * 86_400_000);
+  const weekAgo = new Date(Date.now() - 7 * 86_400_000);
+  return query.where((q) => q
+    .where('contacts.last_open_at', '>=', openedSince)
+    .orWhereNotExists(db('mailing_traces')
+      .whereRaw('mailing_traces.contact_id = contacts.id')
+      .whereNotNull('mailing_traces.sent_at')
+      .where('mailing_traces.sent_at', '<', weekAgo)));
 }
 
 function mostCommonHour(hours: Array<number | null>): number | null {

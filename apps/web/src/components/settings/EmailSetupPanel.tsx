@@ -12,6 +12,7 @@ import ConfirmDialog from '../ui/ConfirmDialog';
 import { ButtonSpinner } from '../ui/Spinner';
 import { ListSkeleton } from '../ui/Skeleton';
 import { useToastStore } from '../../stores/toast.store';
+import WarmUpCard from './WarmUpCard';
 
 type RecordStatus = 'ok' | 'missing' | 'wrong' | 'warning';
 interface RecordCheck { status: RecordStatus; message: string; found: string[] }
@@ -385,6 +386,8 @@ export default function EmailSetupPanel({ onUseOwnProvider }: { onUseOwnProvider
           ))}
         </div>
       </div>
+
+      <WarmUpCard />
 
       <ConfirmDialog
         isOpen={!!deleteTarget}

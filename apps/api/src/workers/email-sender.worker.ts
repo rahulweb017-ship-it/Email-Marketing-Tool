@@ -7,6 +7,7 @@ import { getSendingConfig, createProviderFromConfig } from '../modules/sending/s
 import { env } from '../config/env.js';
 import { generateUnsubscribeToken } from '../shared/utils/hmac.js';
 import { checkEmailLimit, incrementEmailCounter } from '../modules/usage/usage.service.js';
+import { providerOf, dailyCap, rampFinished, istDay, delayUntilNextDay } from '../modules/sending/ramp.utils.js';
 
 interface SendBatchJob {
   campaign_id: string;
@@ -28,7 +29,7 @@ interface SendBatchJob {
  * 5. Send via configured provider
  * 6. Update trace status + Redis counters
  */
-async function sendBatch(job: Job<SendBatchJob>) {
+export async function sendBatch(job: Job<SendBatchJob>) {
   const { campaign_id, org_id, trace_ids, batch_index, total_batches } = job.data;
 
   const campaign = await db('campaigns').where('id', campaign_id).first();
@@ -48,7 +49,7 @@ async function sendBatch(job: Job<SendBatchJob>) {
   };
 
   // Check org is still active
-  const org = await db('organizations').where('id', org_id).select('status').first();
+  const org = await db('organizations').where('id', org_id).select('status', 'settings').first();
   if (!org || org.status !== 'active') {
     console.log(`Org ${org_id} suspended, stopping campaign ${campaign_id}`);
     await stopCampaign('Organization suspended');
@@ -98,6 +99,11 @@ async function sendBatch(job: Job<SendBatchJob>) {
   // Throttle: delay between each email to avoid overwhelming the mail server
   const SEND_DELAY_MS = 200; // 5 emails/second max per batch worker
 
+  // Warm-up: Gmail / Yahoo / Outlook each get a daily number that grows day by day; the rest of
+  // the batch waits for tomorrow (the campaign stays 'sending' until every email has gone).
+  const ramp = activeRamp(org.settings);
+  const heldForTomorrow: string[] = [];
+
   let sentCount = 0;
   let failedCount = 0;
   let consecutiveErrors = 0;
@@ -125,6 +131,11 @@ async function sendBatch(job: Job<SendBatchJob>) {
       await new Promise((r) => setTimeout(r, 30_000));
     }
 
+    if (ramp && !(await takeRampSlot(org_id, ramp, trace.email))) {
+      heldForTomorrow.push(trace.trace_id);
+      continue;
+    }
+
     try {
       // 1. Render merge tags (inject unsubscribe_url into context)
       const unsubToken = generateUnsubscribeToken(campaign_id, trace.contact_id, trace.email);
@@ -143,7 +154,8 @@ async function sendBatch(job: Job<SendBatchJob>) {
         subject: renderMergeTags(campaign.subject, trace),
         html: processedHtml,
         reply_to: campaign.reply_to || undefined,
-        headers,
+        // Lets a bounce notice that comes back to the sender's mailbox be matched to this email
+        headers: { ...headers, 'X-Trace-Id': trace.trace_id },
       };
 
       // 4. Send
@@ -186,7 +198,14 @@ async function sendBatch(job: Job<SendBatchJob>) {
     }
   }
 
-  console.log(`Campaign ${campaign_id} batch ${batch_index + 1}/${total_batches}: ${sentCount} sent, ${failedCount} failed`);
+  console.log(`Campaign ${campaign_id} batch ${batch_index + 1}/${total_batches}: ${sentCount} sent, ${failedCount} failed${heldForTomorrow.length ? `, ${heldForTomorrow.length} held for tomorrow (warm-up)` : ''}`);
+
+  if (heldForTomorrow.length > 0) {
+    const { queues } = await import('../config/queue.js');
+    await queues.emailSend.add('send-batch', { ...job.data, trace_ids: heldForTomorrow }, {
+      delay: delayUntilNextDay(new Date(), Math.floor(Math.random() * 3600_000)),
+    });
+  }
 
   if (isAutomation) {
     await db('campaigns').where('id', campaign_id).update({
@@ -205,6 +224,32 @@ async function sendBatch(job: Job<SendBatchJob>) {
     const claimed = await redis.set(`campaign:${campaign_id}:finalized`, '1', 'EX', 60, 'NX');
     if (claimed) await finalizeCampaign(campaign_id);
   }
+}
+
+interface Ramp { started_at: string }
+
+/** The account's warm-up, while it is on and not finished. */
+function activeRamp(settings: unknown): Ramp | null {
+  const s = (typeof settings === 'string' ? JSON.parse(settings) : settings) as { sending_ramp?: { enabled?: boolean; started_at?: string } } | null;
+  const r = s?.sending_ramp;
+  if (!r?.enabled || !r.started_at) return null;
+  return rampFinished(r.started_at, new Date()) ? null : { started_at: r.started_at };
+}
+
+/** Takes one of today's places for this address's mailbox provider; false when today's are used up. */
+export async function takeRampSlot(orgId: string, ramp: Ramp, email: string): Promise<boolean> {
+  const now = new Date();
+  const provider = providerOf(email);
+  const cap = dailyCap(ramp.started_at, now, provider);
+  if (cap === null) return true;
+  const key = `org:ramp:${orgId}:${provider}:${istDay(now)}`;
+  const used = await redis.incr(key);
+  if (used === 1) await redis.expire(key, 3 * 86_400);
+  if (used > cap) {
+    await redis.decr(key);
+    return false;
+  }
+  return true;
 }
 
 async function finalizeCampaign(campaignId: string) {

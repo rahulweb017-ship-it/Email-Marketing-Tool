@@ -20,7 +20,7 @@ interface CampaignWizardProps {
     id: string; name: string; subject: string; preview_text: string | null;
     email_from: string; reply_to: string | null; body_html: string | null;
     use_blacklist: boolean; list_ids?: string[]; sending_config_id?: string | null;
-    segment_id?: string | null; send_time_optimized?: boolean;
+    segment_id?: string | null; send_time_optimized?: boolean; skip_inactive_days?: number | null;
   } | null;
 }
 
@@ -37,6 +37,8 @@ const QUICK_TEMPLATES = [
 ];
 
 const STEPS = ['Details', 'Audience', 'Content', 'Review'];
+/** "Skip people who haven't opened" looks back this far. */
+const SKIP_INACTIVE_DAYS = 90;
 
 function AnimatedCheckmark() {
   return (
@@ -91,6 +93,7 @@ export default function CampaignWizard({ isOpen, onClose, onSaved, campaign }: C
     name: '', subject: '', preview_text: '', email_from: '', reply_to: '',
     body_html: '', use_blacklist: true, selectedLists: [] as string[],
     selectedTemplate: '', sending_config_id: '' as string, segment_id: '', send_time_optimized: false,
+    skip_inactive: false,
   });
 
   useEffect(() => {
@@ -149,9 +152,14 @@ export default function CampaignWizard({ isOpen, onClose, onSaved, campaign }: C
         selectedLists: campaign.list_ids || [], selectedTemplate: '',
         sending_config_id: campaign.sending_config_id || '',
         segment_id: campaign.segment_id || '', send_time_optimized: !!campaign.send_time_optimized,
+        skip_inactive: !!campaign.skip_inactive_days,
       });
     } else {
-      setForm({ name: '', subject: '', preview_text: '', email_from: '', reply_to: '', body_html: '', use_blacklist: true, selectedLists: [], selectedTemplate: '', sending_config_id: '', segment_id: '', send_time_optimized: false });
+      setForm({ name: '', subject: '', preview_text: '', email_from: '', reply_to: '', body_html: '', use_blacklist: true, selectedLists: [], selectedTemplate: '', sending_config_id: '', segment_id: '', send_time_optimized: false, skip_inactive: false });
+      // During warm-up, new campaigns skip people who haven't opened lately (only admins can see warm-up)
+      api.get<{ enabled: boolean; finished: boolean }>('/sending-domains/warm-up')
+        .then(({ data }) => { if (data.enabled && !data.finished) setForm((f) => ({ ...f, skip_inactive: true })); })
+        .catch(() => {});
     }
   }, [isOpen, campaign]);
 
@@ -233,6 +241,7 @@ export default function CampaignWizard({ isOpen, onClose, onSaved, campaign }: C
         list_ids: form.selectedLists,
         segment_id: form.segment_id || null,
         send_time_optimized: form.send_time_optimized,
+        skip_inactive_days: form.skip_inactive ? SKIP_INACTIVE_DAYS : null,
       };
       if (form.preview_text) payload.preview_text = form.preview_text;
       if (form.reply_to) payload.reply_to = form.reply_to;
@@ -274,6 +283,7 @@ export default function CampaignWizard({ isOpen, onClose, onSaved, campaign }: C
         list_ids: form.selectedLists,
         segment_id: form.segment_id || null,
         send_time_optimized: form.send_time_optimized,
+        skip_inactive_days: form.skip_inactive ? SKIP_INACTIVE_DAYS : null,
       };
       if (form.preview_text) payload.preview_text = form.preview_text;
       if (form.reply_to) payload.reply_to = form.reply_to;
@@ -770,6 +780,9 @@ export default function CampaignWizard({ isOpen, onClose, onSaved, campaign }: C
                   <CheckboxInput label="Send-time optimisation" checked={form.send_time_optimized}
                     onChange={(v) => setForm({ ...form, send_time_optimized: v })}
                     description="Deliver to each contact at the hour they usually open email, within the next 24 hours. Contacts without open history get your audience's most common hour." />
+                  <CheckboxInput label={`Skip people who haven't opened in ${SKIP_INACTIVE_DAYS} days`} checked={form.skip_inactive}
+                    onChange={(v) => setForm({ ...form, skip_inactive: v })}
+                    description="Recommended for big lists. Emailing people who never open tells Gmail and Yahoo your mail is unwanted, and they start sending it to spam or blocking it. New contacts still get it." />
                 </div>
 
                 {/* Spam Score */}

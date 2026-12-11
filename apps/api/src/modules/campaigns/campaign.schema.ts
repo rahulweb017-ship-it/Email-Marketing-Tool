@@ -23,6 +23,8 @@ export const createCampaignSchema = z.object({
   segment_ids: z.array(z.string().uuid()).optional(),
   segment_id: z.string().uuid().nullable().optional(),
   send_time_optimized: z.boolean().optional(),
+  // Leave out people who were emailed before but haven't opened in this many days
+  skip_inactive_days: z.number().int().min(7).max(730).nullable().optional(),
 });
 
 export const updateCampaignSchema = createCampaignSchema.partial();

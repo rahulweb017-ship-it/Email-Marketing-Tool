@@ -85,6 +85,7 @@ export async function createCampaign(orgId: string, input: CreateCampaignInput) 
       utm_source: input.utm_source || null,
       segment_id: input.segment_id || null,
       send_time_optimized: input.send_time_optimized ?? false,
+      skip_inactive_days: input.skip_inactive_days ?? null,
       state: 'draft',
     });
 
@@ -109,7 +110,7 @@ export async function updateCampaign(orgId: string, campaignId: string, input: U
     'body_html', 'campaign_type', 'schedule_type', 'schedule_date',
     'ab_test_enabled', 'ab_test_percentage', 'use_blacklist',
     'sending_config_id', 'utm_campaign', 'utm_medium', 'utm_source',
-    'segment_id', 'send_time_optimized',
+    'segment_id', 'send_time_optimized', 'skip_inactive_days',
   ] as const;
   await assertSegment(orgId, input.segment_id);
 

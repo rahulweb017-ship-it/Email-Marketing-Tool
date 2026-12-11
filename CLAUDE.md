@@ -75,6 +75,18 @@ Outbound mail in this deployment goes through Maddy MTA (`/usr/local/bin/maddy`,
 
 **Rabbit Growth Mail** (provider `rabbit`, the self-serve path in Settings → Email setup): the org adds a domain in `sending_domains` (`modules/sending-domains/`). The app makes a 2048-bit DKIM key per domain (selector `rg` + 6 chars, private key encrypted with `sending/secret.ts`) and shows the SPF (`ip4:MAIL_SERVER_IP` or `include:MAIL_SPF_INCLUDE`, merged into their existing SPF), DKIM and DMARC records. Verify checks live DNS through public resolvers (pure checks in `sending-domains.utils.ts`, unit tested): SPF + DKIM pass = `verified`, which also creates the org's `rabbit` sending config. `RabbitProvider` hands mail to Maddy's localhost-only relay (`MAIL_RELAY_HOST:MAIL_RELAY_PORT`, default 127.0.0.1:2525, no auth) and signs DKIM itself, and only for a From domain the org has verified; `validateFromDomain` refuses others at schedule time. The hourly `sending-domains-recheck` job re-checks verified domains every ~20h and marks them `failed` (with a notification) if the records go away. Never expose port 2525 beyond localhost: anything that can reach it can send as anyone.
 
+**Deliverability.**
+- **Bounces.** SMTP accounts on our own server get no webhooks, so the `bounces` job (every 5 min, `workers/bounces.worker.ts`) reads bounce notices from each such mailbox over IMAP. It is read-only, and its progress is kept in Redis as `bounces:imap:{user}`.
+  - Parsing is pure (`sending/dsn.utils.ts`). A notice is matched to the email by `X-Trace-Id` (added to every send), then Message-ID, then the unsubscribe link.
+  - `bounces.service.ts` `applyBounce`:
+    - `hard` puts the address on the org's `email_blacklist` (`added_by='bounce'`).
+    - `block` (reputation/spam) only marks the email; the address is kept.
+    - `other` suppresses after 3 bounces.
+    - `soft` is ignored.
+  - Maddy's `remote_queue` needs a `bounce { destination $(local_domains) { deliver_to &local_mailboxes } }` block, or its own rejections (e.g. Gmail 550) never reach the mailbox.
+- **Warm-up.** `organizations.settings.sending_ramp = { enabled, started_at }`. `email-sender.worker` gives Gmail, Yahoo and Outlook each a daily cap per org (`ramp.utils.ts`: 50→3,000 over 7 days, India days, Redis `org:ramp:{org}:{provider}:{day}`). Over-cap traces stay `outgoing` and are re-queued for 9:00 IST the next day, so the campaign stays `sending`.
+- **Engagement.** `campaigns.skip_inactive_days` drops contacts who were emailed over a week ago and haven't opened in N days. Opens and clicks are also written to `contacts.last_open_at` / `last_click_at` by the tracking controller.
+
 ### Modules (switch on/off per org)
 `modules/organization/modules.config.ts` defines the modules (email, automations, whatsapp, voice, social, leads, copilot) and the first-time setup goals; the web copy is `apps/web/src/config/modules.ts` (keep both in step). Switched-off modules are stored as `organizations.settings.modules = { key: false }` (missing = on); a module is usable when the plan includes it (`plans.features` for whatsapp/voice) **and** it is switched on. `getOrgLimits` returns the result as `modules`, `/auth/me` passes it to the web app, and `requireModule(key)` on a router blocks changes (not reads or pause/cancel/stop) while it's off. Nothing running is stopped: webhooks, API-key sends and workers don't check it. New orgs get `settings.onboarding_pending` and their admin is sent to `/welcome` (`/api/v1/organization/onboarding`). Contacts, lists, segments and settings are always on.
 

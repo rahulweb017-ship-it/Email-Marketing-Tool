@@ -3,6 +3,7 @@ import type { Request, Response } from 'express';
 import { v4 as uuidv4 } from 'uuid';
 import { db } from '../../config/database.js';
 import { isAmazonSnsUrl, verifySnsMessage, type SnsMessage } from './sns.utils.js';
+import { markTraceBounced } from '../sending/bounces.service.js';
 
 export const webhookRouter = Router();
 
@@ -35,19 +36,7 @@ async function logEvent(orgId: string, provider: string, eventType: string, payl
   });
 }
 
-async function markBounced(trace: TraceRow, failureType: string, reason: string | null) {
-  await db('mailing_traces').where('id', trace.id).update({
-    trace_status: 'bounced',
-    bounced_at: new Date(),
-    failure_type: failureType,
-    failure_reason: reason ? String(reason).slice(0, 500) : null,
-  });
-  if (trace.campaign_id && trace.trace_status !== 'bounced') {
-    await db('campaigns').where('id', trace.campaign_id).update({
-      stat_bounced: db.raw('stat_bounced + 1'), updated_at: new Date(),
-    });
-  }
-}
+const markBounced = markTraceBounced;
 
 /** A spam complaint: the address goes on the account's block list so it's never emailed again. */
 async function markComplaint(trace: TraceRow, reason: string) {

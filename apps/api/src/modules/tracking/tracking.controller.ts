@@ -76,6 +76,8 @@ trackingRouter.get('/t/:traceId/:token/pixel.gif', async (req: Request, res: Res
     }
 
     await db('mailing_traces').where('id', traceId).update(updates);
+    // Kept on the contact too, for segments ("opened in the last 90 days") and skipping inactive people
+    if (trace.contact_id) await db('contacts').where('id', trace.contact_id).update({ last_open_at: now });
 
     if (!trace.first_open_at) enqueueAutomationEvent(trace, 'mail_opened');
   } catch {
@@ -115,9 +117,15 @@ trackingRouter.get('/r/:code/m/:traceId', async (req: Request, res: Response) =>
         click_count: db.raw('click_count + 1'),
       });
 
+      // A click also proves the email was opened (many apps block the open pixel).
+      if (trace.contact_id) {
+        await db('contacts').where('id', trace.contact_id).update({ last_click_at: now, last_open_at: now });
+      }
+
       if (!trace.first_click_at) {
         await db('mailing_traces').where('id', traceId).update({
           first_click_at: now,
+          last_click_at: now,
           click_count: db.raw('click_count + 1'),
         });
         // Update unique click count on tracked link
@@ -131,6 +139,7 @@ trackingRouter.get('/r/:code/m/:traceId', async (req: Request, res: Response) =>
         });
       } else {
         await db('mailing_traces').where('id', traceId).update({
+          last_click_at: now,
           click_count: db.raw('click_count + 1'),
         });
       }
