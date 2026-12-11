@@ -142,7 +142,6 @@ export async function submitForm(formId: string, input: SubmitFormInput, meta: {
       email_normalized: emailNormalized,
       first_name: input.first_name || null,
       last_name: input.last_name || null,
-      status: 'subscribed',
     });
     contact = await db('contacts').where('id', contactId).first();
   } else {
