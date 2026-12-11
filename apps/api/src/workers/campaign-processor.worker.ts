@@ -6,6 +6,7 @@ import { normalizeEmail } from '../shared/utils/email-validator.js';
 import { checkEmailLimit } from '../modules/usage/usage.service.js';
 import { buildSegmentQuery } from '../modules/segments/segment.service.js';
 import { delayUntilHour, groupBySendHour } from '../shared/utils/send-time.js';
+import { abBucket } from '../modules/ab-testing/ab-testing.utils.js';
 
 const EMAIL_SEND_BATCH_SIZE = 50;
 
@@ -80,6 +81,8 @@ async function processCampaign(job: Job<CampaignProcessJob>) {
       .join('subscriptions', 'contacts.id', 'subscriptions.contact_id')
       .whereIn('subscriptions.list_id', listIds)
       .where('subscriptions.opt_out', false)
+      // Double opt-in: people who haven't confirmed yet ('pending') don't get campaigns
+      .where('subscriptions.status', 'active')
       .where('contacts.org_id', org_id)
       .where('contacts.is_blacklisted', false)
       .whereNotNull('contacts.email')
@@ -110,8 +113,16 @@ async function processCampaign(job: Job<CampaignProcessJob>) {
       finalRecipients = uniqueRecipients.filter((r) => !blacklistSet.has(r.email_normalized));
     }
 
+    // 4b. A/B tests: each test version gets its own slice of the test sample; the winner's campaign
+    // gets everyone outside the sample who hasn't already received one of the versions.
+    if (campaign.ab_test_group_id) {
+      finalRecipients = await narrowToAbSlice(campaign, finalRecipients);
+    }
+
     if (finalRecipients.length === 0) {
-      await failCampaign(campaign_id, 'No active recipients found after filtering blacklisted and opted-out contacts.');
+      await failCampaign(campaign_id, campaign.ab_test_group_id
+        ? 'No recipients left for this part of the A/B test (the list may be too small).'
+        : 'No active recipients found after filtering blacklisted and opted-out contacts.');
       return;
     }
 
@@ -173,6 +184,23 @@ async function processCampaign(job: Job<CampaignProcessJob>) {
     console.error(`Campaign ${campaign_id} processing failed:`, err);
     await failCampaign(campaign_id, `Processing failed: ${(err as Error).message}`);
   }
+}
+
+async function narrowToAbSlice<T extends { id: string }>(campaign: Record<string, any>, recipients: T[]): Promise<T[]> {
+  const group = await db('ab_test_groups').where({ id: campaign.ab_test_group_id, org_id: campaign.org_id }).first();
+  if (!group) return recipients;
+  const variants: string[] = await db('campaigns')
+    .where({ ab_test_group_id: group.id, org_id: campaign.org_id, ab_test_final: false })
+    .orderBy('created_at', 'asc').pluck('id');
+  const pct = Number(group.test_percentage) || 20;
+
+  if (campaign.ab_test_final) {
+    const alreadySent = new Set<string>(await db('mailing_traces').whereIn('campaign_id', variants).pluck('contact_id'));
+    return recipients.filter((r) => !alreadySent.has(r.id) && abBucket(group.id, r.id, pct, variants.length) === -1);
+  }
+  const index = variants.indexOf(campaign.id);
+  if (index < 0) return recipients;
+  return recipients.filter((r) => abBucket(group.id, r.id, pct, variants.length) === index);
 }
 
 function mostCommonHour(hours: Array<number | null>): number | null {

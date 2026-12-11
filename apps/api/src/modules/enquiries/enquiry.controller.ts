@@ -1,36 +1,14 @@
 import { Router } from 'express';
 import type { Request, Response, NextFunction } from 'express';
 import { authenticate, requireSuperAdmin } from '../auth/auth.middleware.js';
-import { redis } from '../../config/redis.js';
 import { AppError } from '../../shared/middleware/error-handler.js';
 import { parsePagination, paginatedResponse } from '../../shared/utils/pagination.js';
+import { clientIp, hitLimit } from '../../shared/utils/rate-limit.js';
 import { createEnquirySchema, updateEnquirySchema } from './enquiry.schema.js';
 import * as enquiryService from './enquiry.service.js';
 
 const PER_IP_PER_HOUR = 20;
 const PER_EMAIL_PER_HOUR = 3;
-
-/**
- * The web app reaches the API through the Vite proxy (xfwd on), which appends the
- * caller's address last; earlier entries are client-supplied and can be forged.
- */
-function clientIp(req: Request): string | null {
-  const fwd = req.headers['x-forwarded-for'];
-  const raw = Array.isArray(fwd) ? fwd.join(',') : fwd;
-  const last = raw?.split(',').map((s) => s.trim()).filter(Boolean).pop();
-  return (last || req.ip || null)?.slice(0, 64) ?? null;
-}
-
-async function hitLimit(key: string, max: number): Promise<boolean> {
-  try {
-    const n = await redis.incr(key);
-    if (n === 1) await redis.expire(key, 3600);
-    return n > max;
-  } catch {
-    // Redis being down should not stop real enquiries from being saved
-    return false;
-  }
-}
 
 // ── Public: POST /api/v1/public/enquiries ─────────────────────
 export const publicEnquiryRouter = Router();

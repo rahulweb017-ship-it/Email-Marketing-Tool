@@ -57,7 +57,11 @@ app.use('/media', (_req, res, next) => {
 
 // Global middleware
 app.use(helmet());
-app.use(cors({ origin: env.FRONTEND_URL, credentials: true }));
+// Sign-up forms are embedded on customers' own websites, so their public endpoints accept any origin
+// (no cookies). Everything else only accepts the app itself.
+const publicFormsCors = cors({ origin: '*', credentials: false });
+const appCors = cors({ origin: env.FRONTEND_URL, credentials: true });
+app.use((req, res, next) => (req.path.startsWith('/api/v1/public/forms/') ? publicFormsCors : appCors)(req, res, next));
 app.use(morgan('short'));
 // Keep the raw body so webhook signatures (e.g. Meta X-Hub-Signature-256) can be verified
 app.use(express.json({

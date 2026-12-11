@@ -90,7 +90,7 @@ export async function deleteMailingList(orgId: string, listId: string) {
   if (!deleted) throw new AppError(404, 'Mailing list not found');
 }
 
-export async function addSubscribers(orgId: string, listId: string, contactIds: string[]) {
+export async function addSubscribers(orgId: string, listId: string, contactIds: string[], opts: { requireConfirm?: boolean } = {}) {
   const list = await db('mailing_lists').where({ id: listId, org_id: orgId }).first();
   if (!list) throw new AppError(404, 'Mailing list not found');
 
@@ -104,8 +104,9 @@ export async function addSubscribers(orgId: string, listId: string, contactIds: 
     if (!contact) continue;
 
     const existing = await db('subscriptions').where({ contact_id: contactId, list_id: listId }).first();
-    // Phone-only contacts can't confirm by email, so they join double opt-in lists directly
-    const needsConfirm = !!list.is_double_optin && !!contact.email;
+    // Phone-only contacts can't confirm by email, so they join double opt-in lists directly.
+    // A sign-up form with double opt-in on asks for confirmation even if the list doesn't.
+    const needsConfirm = (!!list.is_double_optin || !!opts.requireConfirm) && !!contact.email;
     if (existing) {
       if (existing.opt_out) {
         await db('subscriptions').where('id', existing.id).update({

@@ -10,8 +10,9 @@ import { safeQueueAdd } from '../../shared/utils/queue-helper.js';
 import { assertListsAllowChannel } from '../lists/list.service.js';
 
 export async function listCampaigns(orgId: string, pagination: PaginationParams, filters?: { state?: string; search?: string }) {
-  let query = db('campaigns').where({ org_id: orgId, is_automation: false });
-  let countQuery = db('campaigns').where({ org_id: orgId, is_automation: false });
+  // A/B test versions are shown (and launched) from their test, not as separate campaigns
+  let query = db('campaigns').where({ org_id: orgId, is_automation: false }).whereNull('ab_test_group_id');
+  let countQuery = db('campaigns').where({ org_id: orgId, is_automation: false }).whereNull('ab_test_group_id');
 
   if (filters?.state) {
     query = query.where('state', filters.state);
@@ -186,6 +187,7 @@ export async function duplicateCampaign(orgId: string, campaignId: string) {
  * Throws AppError with a clear message if any check fails.
  */
 export async function validateCampaignReadyToSend(campaign: Record<string, unknown>, orgId: string, campaignId: string) {
+  if (campaign.ab_test_group_id) throw new AppError(400, 'This email is part of an A/B test. Start it from the A/B test instead.');
   // 1. Must have a subject
   if (!(campaign.subject as string)?.trim()) throw new AppError(400, 'Campaign must have a subject line');
 
@@ -205,12 +207,13 @@ export async function validateCampaignReadyToSend(campaign: Record<string, unkno
     .join('subscriptions', 'contacts.id', 'subscriptions.contact_id')
     .whereIn('subscriptions.list_id', listIds)
     .where('subscriptions.opt_out', false)
+    .where('subscriptions.status', 'active')
     .where('contacts.org_id', orgId)
     .where('contacts.is_blacklisted', false)
     .countDistinct('contacts.id as count')
     .first();
   if (!recipientCount || Number(recipientCount.count) === 0) {
-    throw new AppError(400, 'No active recipients found in the selected mailing lists. Add contacts to your lists first.');
+    throw new AppError(400, 'No active recipients found in the selected mailing lists. Add contacts to your lists first (people who have not confirmed a double opt-in email are not counted).');
   }
 
   // 6. Validate provider exists and From domain matches

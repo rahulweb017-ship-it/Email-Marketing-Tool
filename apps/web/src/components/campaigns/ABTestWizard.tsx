@@ -65,6 +65,7 @@ export default function ABTestWizard({ isOpen, onClose, onSaved }: ABTestWizardP
     test_percentage: 20,
     winner_criteria: 'open_rate' as 'open_rate' | 'click_rate',
     evaluation_hours: 4,
+    auto_send_winner: true,
     email_from: '',
     reply_to: '',
     selectedLists: [] as string[],
@@ -85,6 +86,7 @@ export default function ABTestWizard({ isOpen, onClose, onSaved }: ABTestWizardP
       test_percentage: 20,
       winner_criteria: 'open_rate',
       evaluation_hours: 4,
+      auto_send_winner: true,
       email_from: '',
       reply_to: '',
       selectedLists: [],
@@ -167,6 +169,7 @@ export default function ABTestWizard({ isOpen, onClose, onSaved }: ABTestWizardP
         test_percentage: form.test_percentage,
         winner_criteria: form.winner_criteria,
         evaluation_hours: form.evaluation_hours,
+        auto_send_winner: form.auto_send_winner,
         email_from: form.email_from,
         reply_to: form.reply_to || undefined,
         list_ids: form.selectedLists,
@@ -313,6 +316,14 @@ export default function ABTestWizard({ isOpen, onClose, onSaved }: ABTestWizardP
                     How long to wait before automatically picking a winner (1-168 hours).
                   </p>
                 </div>
+                <label className="flex items-start gap-2 text-sm text-gray-700">
+                  <input type="checkbox" className="mt-0.5" checked={form.auto_send_winner}
+                    onChange={(e) => setForm({ ...form, auto_send_winner: e.target.checked })} />
+                  <span>
+                    Send the winner to everyone else automatically
+                    <span className="block text-xs text-gray-500">Turn off to check the results and send the winner yourself.</span>
+                  </span>
+                </label>
               </div>
             )}
 

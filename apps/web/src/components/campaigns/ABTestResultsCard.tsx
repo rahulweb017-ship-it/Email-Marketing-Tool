@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { motion } from 'framer-motion';
-import { Trophy, Send, BarChart3, MousePointerClick, Mail, Loader2 } from 'lucide-react';
+import { Trophy, Send, BarChart3, MousePointerClick, Mail, Loader2, Play, Trash2, Clock } from 'lucide-react';
 import Badge from '../ui/Badge';
 import { Spinner, ButtonSpinner } from '../ui/Spinner';
 import { useToastStore } from '../../stores/toast.store';
@@ -9,6 +9,8 @@ import api from '../../api/client';
 
 interface ABTestResultsCardProps {
   groupId: string;
+  /** Called after the test is deleted */
+  onChanged?: () => void;
 }
 
 interface VariantData {
@@ -19,6 +21,7 @@ interface VariantData {
   stat_sent: number;
   stat_opened: number;
   stat_clicked: number;
+  ab_test_final?: boolean;
   open_rate: string;
   click_rate: string;
 }
@@ -31,6 +34,8 @@ interface AbTestGroup {
   winner_criteria: string;
   evaluation_hours: number;
   winner_campaign_id: string | null;
+  auto_send_winner?: boolean;
+  evaluation_date?: string | null;
   variants: VariantData[];
   created_at: string;
 }
@@ -42,12 +47,14 @@ const statusConfig: Record<string, { label: string; variant: 'neutral' | 'warnin
   completed: { label: 'Completed', variant: 'success' },
 };
 
-export default function ABTestResultsCard({ groupId }: ABTestResultsCardProps) {
+export default function ABTestResultsCard({ groupId, onChanged }: ABTestResultsCardProps) {
   const addToast = useToastStore((s) => s.addToast);
   const [data, setData] = useState<AbTestGroup | null>(null);
   const [loading, setLoading] = useState(true);
   const [sendingWinner, setSendingWinner] = useState(false);
   const [pickingWinner, setPickingWinner] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const fetchData = useCallback(async () => {
     try {
@@ -64,14 +71,51 @@ export default function ABTestResultsCard({ groupId }: ABTestResultsCardProps) {
     fetchData();
   }, [fetchData]);
 
+  // Keep the numbers fresh while the test is running or the winner is going out
+  const running = !!data && (data.status === 'testing' || data.variants.some((v) => ['in_queue', 'sending'].includes(v.state)));
+  useEffect(() => {
+    if (!running) return;
+    const t = setInterval(fetchData, 30000);
+    return () => clearInterval(t);
+  }, [running, fetchData]);
+
+  const errorMessage = (err: unknown, fallback: string) =>
+    (err as { response?: { data?: { message?: string } } })?.response?.data?.message || fallback;
+
+  const handleStart = async () => {
+    setStarting(true);
+    try {
+      await api.post(`/ab-tests/${groupId}/send`);
+      addToast('A/B test started', 'success');
+      fetchData();
+    } catch (err) {
+      addToast(errorMessage(err, 'Could not start the A/B test'), 'error');
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!window.confirm('Delete this A/B test and its email versions?')) return;
+    setDeleting(true);
+    try {
+      await api.delete(`/ab-tests/${groupId}`);
+      addToast('A/B test deleted', 'success');
+      onChanged?.();
+    } catch (err) {
+      addToast(errorMessage(err, 'Could not delete the A/B test'), 'error');
+      setDeleting(false);
+    }
+  };
+
   const handlePickWinner = async () => {
     setPickingWinner(true);
     try {
       await api.post(`/ab-tests/${groupId}/pick-winner`);
       addToast('Winner picked successfully', 'success');
       fetchData();
-    } catch {
-      addToast('Failed to pick winner', 'error');
+    } catch (err) {
+      addToast(errorMessage(err, 'Failed to pick winner'), 'error');
     } finally {
       setPickingWinner(false);
     }
@@ -83,8 +127,8 @@ export default function ABTestResultsCard({ groupId }: ABTestResultsCardProps) {
       await api.post(`/ab-tests/${groupId}/send-winner`);
       addToast('Winner sent to remaining recipients', 'success');
       fetchData();
-    } catch {
-      addToast('Failed to send winner', 'error');
+    } catch (err) {
+      addToast(errorMessage(err, 'Failed to send winner'), 'error');
     } finally {
       setSendingWinner(false);
     }
@@ -113,15 +157,35 @@ export default function ABTestResultsCard({ groupId }: ABTestResultsCardProps) {
           <p className="text-xs text-gray-500 mt-1">
             Winner by {data.winner_criteria === 'click_rate' ? 'click rate' : 'open rate'}
             {' '}&middot;{' '}
-            Test: {data.test_percentage}% &middot; Evaluation: {data.evaluation_hours}h
+            Test: {data.test_percentage}% of the list &middot; Wait: {data.evaluation_hours}h
           </p>
+          {data.status === 'testing' && data.evaluation_date && (
+            <p className="text-xs text-primary-700 mt-1 flex items-center gap-1">
+              <Clock className="h-3.5 w-3.5" />
+              Winner picked {new Date(data.evaluation_date).toLocaleString()}
+              {data.auto_send_winner !== false ? ', then sent to the other ' + (100 - data.test_percentage) + '% automatically' : ''}
+            </p>
+          )}
         </div>
         <div className="flex gap-2">
+          {data.status === 'draft' && (
+            <button onClick={handleStart} disabled={starting}
+              className="flex items-center gap-2 px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 text-sm disabled:opacity-50">
+              {starting ? <ButtonSpinner /> : <Play className="h-4 w-4" />}
+              Start test
+            </button>
+          )}
+          {(data.status === 'draft' || data.status === 'completed') && (
+            <button onClick={handleDelete} disabled={deleting} title="Delete"
+              className="flex items-center gap-1.5 px-3 py-1.5 border rounded-lg text-sm text-gray-600 hover:bg-red-50 hover:text-red-600 disabled:opacity-50">
+              {deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+            </button>
+          )}
           {data.status === 'testing' && (
             <button onClick={handlePickWinner} disabled={pickingWinner}
               className="flex items-center gap-1.5 px-3 py-1.5 border rounded-lg text-sm hover:bg-gray-50 disabled:opacity-50">
               {pickingWinner ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trophy className="h-4 w-4 text-amber-500" />}
-              Pick Winner
+              Pick winner now
             </button>
           )}
           {data.status === 'winner_picked' && (
@@ -137,7 +201,7 @@ export default function ABTestResultsCard({ groupId }: ABTestResultsCardProps) {
       {/* Variant comparison cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         {data.variants.map((variant, i) => {
-          const isWinner = variant.id === data.winner_campaign_id;
+          const isWinner = variant.id === data.winner_campaign_id && !variant.ab_test_final;
           return (
             <motion.div
               key={variant.id}
@@ -156,7 +220,7 @@ export default function ABTestResultsCard({ groupId }: ABTestResultsCardProps) {
               )}
 
               <div className="mb-3">
-                <h4 className="font-medium text-sm">{variant.name}</h4>
+                <h4 className="font-medium text-sm">{variant.ab_test_final ? 'Winner, sent to everyone else' : variant.name}</h4>
                 <p className="text-xs text-gray-500 mt-0.5 truncate" title={variant.subject}>
                   {variant.subject}
                 </p>

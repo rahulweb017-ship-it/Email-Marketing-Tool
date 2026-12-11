@@ -55,7 +55,8 @@ async function syncCampaignParticipants(campaign: {
       this.select('*').from('subscriptions')
         .whereRaw('subscriptions.contact_id = contacts.id')
         .whereIn('subscriptions.list_id', listIds)
-        .where('subscriptions.opt_out', false);
+        .where('subscriptions.opt_out', false)
+        .where('subscriptions.status', 'active');
     });
   }
   for (const segmentId of segmentIds) {

@@ -4,6 +4,7 @@ import { AppError } from '../../shared/middleware/error-handler.js';
 import { campaignProcessQueue } from '../../config/queue.js';
 import type { PaginationParams } from '../../shared/utils/pagination.js';
 import type { CreateAbTestInput, UpdateAbTestInput } from './ab-testing.schema.js';
+import { chooseWinner } from './ab-testing.utils.js';
 
 /**
  * Create a new A/B test group with variant campaigns.
@@ -21,6 +22,7 @@ export async function createAbTest(orgId: string, data: CreateAbTestInput) {
       test_percentage: data.test_percentage,
       winner_criteria: data.winner_criteria,
       evaluation_hours: data.evaluation_hours,
+      auto_send_winner: data.auto_send_winner ?? true,
       status: 'draft',
     });
 
@@ -150,6 +152,7 @@ export async function updateAbTest(orgId: string, groupId: string, data: UpdateA
   if (data.test_percentage !== undefined) updates.test_percentage = data.test_percentage;
   if (data.winner_criteria !== undefined) updates.winner_criteria = data.winner_criteria;
   if (data.evaluation_hours !== undefined) updates.evaluation_hours = data.evaluation_hours;
+  if (data.auto_send_winner !== undefined) updates.auto_send_winner = data.auto_send_winner;
 
   if (Object.keys(updates).length > 0) {
     updates.updated_at = new Date();
@@ -213,30 +216,40 @@ export async function sendAbTest(orgId: string, groupId: string) {
     .where('campaign_id', (variants[0] as { id: string }).id);
   if (lists.length === 0) throw new AppError(400, 'A/B test must have at least one mailing list');
 
-  // Distribute test_percentage evenly across variants
+  // Distribute test_percentage evenly across variants (shown on each variant; the processor
+  // decides who gets which version with abBucket)
   const perVariant = Math.floor(group.test_percentage / variants.length);
+  const now = new Date();
+  const evaluationDate = new Date(now.getTime() + Number(group.evaluation_hours || 4) * 3600 * 1000);
 
-  await db.transaction(async (trx) => {
+  const claimed = await db.transaction(async (trx) => {
+    const n = await trx('ab_test_groups').where({ id: groupId, status: 'draft' }).update({
+      status: 'testing',
+      started_at: now,
+      evaluation_date: evaluationDate,
+      is_completed: false,
+      updated_at: now,
+    });
+    if (!n) return false;
     for (let i = 0; i < variants.length; i++) {
       const v = variants[i] as { id: string };
       const pct = i === variants.length - 1
         ? group.test_percentage - (perVariant * (variants.length - 1))
         : perVariant;
-
       await trx('campaigns').where({ id: v.id }).update({
         state: 'in_queue',
         ab_test_percentage: pct,
-        updated_at: new Date(),
+        failure_reason: null,
+        updated_at: now,
       });
-
-      await campaignProcessQueue.add('process-campaign', { campaignId: v.id });
     }
-
-    await trx('ab_test_groups').where({ id: groupId }).update({
-      status: 'testing',
-      updated_at: new Date(),
-    });
+    return true;
   });
+  if (!claimed) throw new AppError(409, 'This A/B test has already started');
+
+  for (const v of variants) {
+    await campaignProcessQueue.add('process-campaign', { campaign_id: (v as { id: string }).id, org_id: orgId });
+  }
 
   return getAbTest(orgId, groupId);
 }
@@ -255,37 +268,15 @@ export async function pickWinner(orgId: string, groupId: string) {
 
   if (variants.length === 0) throw new AppError(400, 'No variants found');
 
-  // Determine winner
-  let winnerId: string | null = null;
-  let bestRate = -1;
+  const winnerId = chooseWinner(variants as Array<{ id: string }>, group.winner_criteria);
 
-  for (const v of variants) {
-    const sent = Number((v as Record<string, unknown>).stat_sent) || 0;
-    if (sent === 0) continue;
-
-    let rate: number;
-    if (group.winner_criteria === 'click_rate') {
-      rate = Number((v as Record<string, unknown>).stat_clicked) / sent;
-    } else {
-      rate = Number((v as Record<string, unknown>).stat_opened) / sent;
-    }
-
-    if (rate > bestRate) {
-      bestRate = rate;
-      winnerId = (v as { id: string }).id;
-    }
-  }
-
-  // If no sends yet, pick the first variant
-  if (!winnerId) {
-    winnerId = (variants[0] as { id: string }).id;
-  }
-
-  await db('ab_test_groups').where({ id: groupId }).update({
+  const n = await db('ab_test_groups').where({ id: groupId, status: 'testing' }).update({
     winner_campaign_id: winnerId,
     status: 'winner_picked',
+    is_completed: true,
     updated_at: new Date(),
   });
+  if (!n) throw new AppError(409, 'A winner has already been picked');
 
   return getAbTest(orgId, groupId);
 }
@@ -304,9 +295,16 @@ export async function sendWinner(orgId: string, groupId: string) {
 
   // Create a new campaign for the remaining audience (100% - test_percentage)
   const finalCampaignId = uuidv4();
-  const { id, created_at, updated_at, state, sent_date, stat_total, stat_sent, stat_delivered, stat_opened, stat_clicked, stat_replied, stat_bounced, stat_failed, stat_unsubscribed, ab_test_percentage, ...rest } = winnerCampaign;
+  const { id, created_at, updated_at, state, sent_date, stat_total, stat_sent, stat_delivered, stat_opened, stat_clicked, stat_replied, stat_bounced, stat_failed, stat_unsubscribed, ab_test_percentage, failure_reason, ...rest } = winnerCampaign;
 
-  await db.transaction(async (trx) => {
+  const claimed = await db.transaction(async (trx) => {
+    // Only one caller (the person clicking or the evaluator) may send the winner
+    const n = await trx('ab_test_groups').where({ id: groupId, status: 'winner_picked' }).update({
+      status: 'completed',
+      updated_at: new Date(),
+    });
+    if (!n) return false;
+
     await trx('campaigns').insert({
       ...rest,
       id: finalCampaignId,
@@ -315,6 +313,8 @@ export async function sendWinner(orgId: string, groupId: string) {
       ab_test_enabled: true,
       ab_test_group_id: groupId,
       ab_test_percentage: 100 - group.test_percentage,
+      ab_test_final: true,
+      failure_reason: null,
       sent_date: null,
       stat_total: 0,
       stat_sent: 0,
@@ -335,15 +335,12 @@ export async function sendWinner(orgId: string, groupId: string) {
       );
     }
 
-    // Update group status
-    await trx('ab_test_groups').where({ id: groupId }).update({
-      status: 'completed',
-      updated_at: new Date(),
-    });
+    return true;
   });
+  if (!claimed) throw new AppError(409, 'The winner has already been sent');
 
   // Queue the final campaign for processing
-  await campaignProcessQueue.add('process-campaign', { campaignId: finalCampaignId });
+  await campaignProcessQueue.add('process-campaign', { campaign_id: finalCampaignId, org_id: orgId });
 
   return getAbTest(orgId, groupId);
 }
@@ -371,4 +368,27 @@ export async function deleteAbTest(orgId: string, groupId: string) {
 
     await trx('ab_test_groups').where({ id: groupId }).del();
   });
+}
+
+/**
+ * Called by the ab-testing-evaluate job: tests whose waiting time is over get their winner picked
+ * and, unless the user turned it off, sent to everyone who wasn't in the test.
+ */
+export async function evaluateDueTests(now = new Date()) {
+  const due = await db('ab_test_groups')
+    .where('status', 'testing')
+    .whereNotNull('evaluation_date')
+    .where('evaluation_date', '<=', now)
+    .select('id', 'org_id', 'name', 'auto_send_winner');
+  for (const g of due) {
+    try {
+      await pickWinner(g.org_id, g.id);
+      if (g.auto_send_winner) await sendWinner(g.org_id, g.id);
+      console.log(`[ab-testing] "${g.name}" (${g.id}): winner picked${g.auto_send_winner ? ' and sent' : ''}`);
+    } catch (err) {
+      // 409 means someone did it by hand at the same moment
+      if ((err as AppError).statusCode !== 409) console.error(`[ab-testing] could not finish test ${g.id}:`, (err as Error).message);
+    }
+  }
+  return due.length;
 }

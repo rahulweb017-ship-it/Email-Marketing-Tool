@@ -12,6 +12,7 @@ import { useToastStore } from '../stores/toast.store';
 import CampaignWizard from '../components/campaigns/CampaignWizard';
 import CampaignStatsModal from '../components/campaigns/CampaignStatsModal';
 import ABTestWizard from '../components/campaigns/ABTestWizard';
+import ABTestResultsCard from '../components/campaigns/ABTestResultsCard';
 
 interface Campaign {
   id: string;
@@ -43,7 +44,7 @@ const stateConfig: Record<string, { label: string; variant: 'neutral' | 'warning
   cancelled: { label: 'Cancelled', variant: 'danger', icon: XCircle },
 };
 
-const FILTERS = [['', 'All'], ['draft', 'Draft'], ['scheduled', 'Scheduled'], ['in_queue', 'Queued'], ['sending', 'Sending'], ['done', 'Sent']];
+const FILTERS = [['', 'All'], ['draft', 'Draft'], ['scheduled', 'Scheduled'], ['in_queue', 'Queued'], ['sending', 'Sending'], ['done', 'Sent'], ['ab', 'A/B tests']];
 
 export default function CampaignsPage() {
   const addToast = useToastStore((s) => s.addToast);
@@ -58,10 +59,17 @@ export default function CampaignsPage() {
   const [statsTarget, setStatsTarget] = useState<Campaign | null>(null);
   const [showAbWizard, setShowAbWizard] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [abTests, setAbTests] = useState<Array<{ id: string }>>([]);
+  const isAbTab = filter === 'ab';
 
   const fetchCampaigns = useCallback(async () => {
     setLoading(true);
     try {
+      if (filter === 'ab') {
+        const { data } = await api.get('/ab-tests', { params: { per_page: 50 } });
+        setAbTests(data.data);
+        return;
+      }
       const { data } = await api.get('/campaigns', { params: { per_page: 50, state: filter || undefined } });
       setCampaigns(data.data);
     } catch {
@@ -75,6 +83,7 @@ export default function CampaignsPage() {
 
   // Auto-poll when campaigns are in active states (queued, sending, scheduled)
   useEffect(() => {
+    if (isAbTab) return;
     const hasActive = campaigns.some((c) => ['in_queue', 'sending', 'scheduled'].includes(c.state));
     if (!hasActive) return;
     const interval = setInterval(() => {
@@ -83,7 +92,7 @@ export default function CampaignsPage() {
         .catch(() => {});
     }, 5000);
     return () => clearInterval(interval);
-  }, [campaigns, filter]);
+  }, [campaigns, filter, isAbTab]);
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
@@ -231,7 +240,17 @@ export default function CampaignsPage() {
         ))}
       </div>
 
-      {loading ? <ListSkeleton /> : campaigns.length === 0 ? (
+      {isAbTab ? (loading ? <ListSkeleton /> : abTests.length === 0 ? (
+        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-8">
+          <EmptyState icon={FlaskConical} title="No A/B tests yet"
+            description="Send two or more versions of an email to a small part of your list. The version with more opens or clicks then goes to everyone else."
+            action={{ label: 'New A/B Test', onClick: () => setShowAbWizard(true) }} />
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {abTests.map((t) => <ABTestResultsCard key={t.id} groupId={t.id} onChanged={fetchCampaigns} />)}
+        </div>
+      )) : loading ? <ListSkeleton /> : campaigns.length === 0 ? (
         <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-8">
           <EmptyState icon={Send} title={filter ? 'No campaigns in this state' : 'No campaigns yet'}
             description="Create your first email campaign"
@@ -302,7 +321,7 @@ export default function CampaignsPage() {
 
       <CampaignWizard isOpen={showWizard} onClose={() => { setShowWizard(false); setEditCampaign(null); }} onSaved={fetchCampaigns} campaign={editCampaign} />
 
-      <ABTestWizard isOpen={showAbWizard} onClose={() => setShowAbWizard(false)} onSaved={fetchCampaigns} />
+      <ABTestWizard isOpen={showAbWizard} onClose={() => setShowAbWizard(false)} onSaved={() => { if (filter === 'ab') fetchCampaigns(); else setFilter('ab'); }} />
 
       {statsTarget && (
         <CampaignStatsModal isOpen={!!statsTarget} onClose={() => setStatsTarget(null)} campaignId={statsTarget.id} campaignName={statsTarget.name || statsTarget.subject} />

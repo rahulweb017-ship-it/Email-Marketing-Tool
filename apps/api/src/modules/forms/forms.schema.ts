@@ -6,7 +6,7 @@ export const createFormSchema = z.object({
   list_ids: z.array(z.string().uuid()).min(1, 'At least one list is required'),
   custom_field_ids: z.array(z.string().uuid()).optional().default([]),
   success_message: z.string().optional().default('Thank you for subscribing!'),
-  redirect_url: z.string().url().max(500).optional().or(z.literal('')),
+  redirect_url: z.string().url().max(500).refine((u) => /^https?:\/\//i.test(u), 'Use a web address starting with http:// or https://').optional().or(z.literal('')),
   style: z.object({
     primary_color: z.string().optional(),
     background_color: z.string().optional(),
@@ -22,7 +22,7 @@ export const submitFormSchema = z.object({
   email: z.string().email(),
   first_name: z.string().max(100).optional(),
   last_name: z.string().max(100).optional(),
-  custom_fields: z.record(z.string()).optional().default({}),
+  custom_fields: z.record(z.string().max(1000)).optional().default({}),
   hp_field: z.string().optional(), // honeypot
 });
 

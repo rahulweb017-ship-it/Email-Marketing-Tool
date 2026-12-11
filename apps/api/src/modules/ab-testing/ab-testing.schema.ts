@@ -5,6 +5,7 @@ export const createAbTestSchema = z.object({
   test_percentage: z.number().min(5).max(50).default(20),
   winner_criteria: z.enum(['open_rate', 'click_rate']).default('open_rate'),
   evaluation_hours: z.number().min(1).max(168).default(4),
+  auto_send_winner: z.boolean().default(true),
   variants: z.array(z.object({
     name: z.string().min(1),
     subject: z.string().min(1),

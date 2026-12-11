@@ -7,6 +7,7 @@ import { SmtpProvider } from './providers/smtp.provider.js';
 import { SendGridProvider } from './providers/sendgrid.provider.js';
 import { MailgunProvider } from './providers/mailgun.provider.js';
 import { PostmarkProvider } from './providers/postmark.provider.js';
+import { SesProvider } from './providers/ses.provider.js';
 import type { EmailProvider } from './providers/types.js';
 
 const ENCRYPTION_KEY = crypto.scryptSync(env.HMAC_SECRET, 'sending-config', 32);
@@ -138,6 +139,12 @@ export function createProviderFromConfig(config: Record<string, unknown>): Email
         api_key: settings.api_key as string,
         domain: settings.domain as string,
         region: (settings.region as 'us' | 'eu') || 'us',
+      });
+    case 'ses':
+      return new SesProvider({
+        access_key_id: settings.access_key_id as string,
+        secret_access_key: settings.secret_access_key as string,
+        region: settings.region as string,
       });
     case 'postmark':
       return new PostmarkProvider({

@@ -5,6 +5,7 @@ import { AppError } from '../../shared/middleware/error-handler.js';
 import { addSubscribers } from '../lists/list.service.js';
 import { upsertLead } from '../leads/leads.service.js';
 import { setContactCustomFieldValues } from '../custom-fields/custom-fields.service.js';
+import { grantConsent } from '../consent/consent.service.js';
 import type { CreateFormInput, UpdateFormInput, SubmitFormInput } from './forms.schema.js';
 
 export async function listForms(orgId: string) {
@@ -79,6 +80,7 @@ export async function getPublicForm(formId: string) {
   let customFields: Array<Record<string, unknown>> = [];
   if (customFieldIds.length > 0) {
     customFields = await db('custom_fields')
+      .where('org_id', form.org_id)
       .whereIn('id', customFieldIds)
       .select('id', 'name', 'field_key', 'field_type', 'options', 'is_required')
       .orderBy('sort_order', 'asc');
@@ -92,6 +94,7 @@ export async function getPublicForm(formId: string) {
   let lists: Array<Record<string, unknown>> = [];
   if (listIds.length > 0) {
     lists = await db('mailing_lists')
+      .where('org_id', form.org_id)
       .whereIn('id', listIds)
       .select('id', 'name');
   }
@@ -109,7 +112,7 @@ export async function getPublicForm(formId: string) {
   };
 }
 
-export async function submitForm(formId: string, input: SubmitFormInput) {
+export async function submitForm(formId: string, input: SubmitFormInput, meta: { ip?: string | null } = {}) {
   const form = await db('signup_forms').where({ id: formId, status: 'active' }).first();
   if (!form) throw new AppError(404, 'Form not found or inactive');
 
@@ -153,19 +156,28 @@ export async function submitForm(formId: string, input: SubmitFormInput) {
     }
   }
 
-  // Subscribe to each list
+  // Subscribe to each list (with double opt-in on, a confirmation email goes out first)
   for (const listId of listIds) {
     try {
-      await addSubscribers(orgId, listId, [contact.id]);
+      await addSubscribers(orgId, listId, [contact.id], { requireConfirm: !!form.double_optin });
     } catch {
       // If a list doesn't exist or subscription fails, continue with others
     }
   }
 
-  // Save custom field values if provided
+  // Record that this person asked for email marketing (kept as proof of consent)
+  await grantConsent(orgId, contact.id, 'email_marketing', `signup_form:${form.name}`.slice(0, 100), meta.ip || undefined)
+    .catch((err) => console.error('[forms] could not record consent', err.message));
+
+  // Save custom field values, but only for the fields this form shows
+  const allowedIds: string[] = typeof form.custom_field_ids === 'string'
+    ? JSON.parse(form.custom_field_ids)
+    : (form.custom_field_ids || []);
   const customFieldValues = input.custom_fields || {};
-  if (Object.keys(customFieldValues).length > 0) {
-    await setContactCustomFieldValues(contact.id, orgId, customFieldValues);
+  if (allowedIds.length > 0 && Object.keys(customFieldValues).length > 0) {
+    const allowedKeys = new Set<string>(await db('custom_fields').where('org_id', orgId).whereIn('id', allowedIds).pluck('field_key'));
+    const values = Object.fromEntries(Object.entries(customFieldValues).filter(([k]) => allowedKeys.has(k)));
+    if (Object.keys(values).length > 0) await setContactCustomFieldValues(contact.id, orgId, values);
   }
 
   // Increment submit count
@@ -181,61 +193,89 @@ export async function submitForm(formId: string, input: SubmitFormInput) {
     contact_id: contact.id,
   }).catch((err) => console.error('[forms] could not record lead', err.message));
 
+  const thanks = typeof form.success_message === 'string' && form.success_message ? form.success_message : 'Thank you for subscribing!';
   return {
     success: true,
-    message: typeof form.success_message === 'string' ? form.success_message : 'Thank you for subscribing!',
+    message: form.double_optin ? `${thanks} Please check your inbox to confirm your email address.` : thanks,
     redirect_url: form.redirect_url || null,
   };
 }
 
-export function generateEmbedHtml(form: Record<string, unknown>, apiBaseUrl: string): string {
-  const formId = form.id;
-  const style = typeof form.style === 'string' ? JSON.parse(form.style as string) : (form.style || {}) as Record<string, string>;
-  const primaryColor = style.primary_color || '#4f46e5';
-  const bgColor = style.background_color || '#ffffff';
-  const customFieldIds: string[] = typeof form.custom_field_ids === 'string'
+/** The custom fields a form shows, in display order. */
+export async function getFormFields(orgId: string, form: Record<string, unknown>) {
+  const ids: string[] = typeof form.custom_field_ids === 'string'
     ? JSON.parse(form.custom_field_ids as string)
     : ((form.custom_field_ids as string[]) || []);
-  const honeypotEnabled = form.honeypot_enabled;
+  if (ids.length === 0) return [];
+  return db('custom_fields').where('org_id', orgId).whereIn('id', ids)
+    .select('id', 'name', 'field_key', 'field_type', 'options', 'is_required')
+    .orderBy('sort_order', 'asc');
+}
 
-  const submitUrl = `${apiBaseUrl}/api/v1/public/forms/${formId}/submit`;
+const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+const safeColor = (v: unknown, fallback: string) => (typeof v === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(v) ? v : fallback);
 
-  let fieldsHtml = '';
+const INPUT_STYLE = 'width: 100%; padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px; box-sizing: border-box;';
+const LABEL_STYLE = 'display: block; font-size: 14px; font-weight: 500; margin-bottom: 4px; color: #374151;';
 
-  // Email field (always present)
-  fieldsHtml += `
+function fieldHtml(f: Record<string, any>): string {
+  const name = `cf_${esc(f.field_key)}`;
+  const req = f.is_required ? ' required' : '';
+  const label = `${esc(f.name)}${f.is_required ? ' *' : ''}`;
+  if (f.field_type === 'boolean') {
+    return `
       <div style="margin-bottom: 12px;">
-        <label style="display: block; font-size: 14px; font-weight: 500; margin-bottom: 4px; color: #374151;">Email *</label>
-        <input type="email" name="email" required
-          style="width: 100%; padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px; box-sizing: border-box;" />
+        <label style="display: flex; gap: 8px; align-items: center; font-size: 14px; color: #374151;">
+          <input type="checkbox" name="${name}" value="true"${req} /> ${label}
+        </label>
       </div>`;
-
-  // First name
-  fieldsHtml += `
+  }
+  let input: string;
+  if (f.field_type === 'dropdown') {
+    const options = (typeof f.options === 'string' ? JSON.parse(f.options) : f.options || []) as string[];
+    input = `<select name="${name}"${req} style="${INPUT_STYLE}"><option value="">Choose...</option>${options.map((o) => `<option value="${esc(o)}">${esc(o)}</option>`).join('')}</select>`;
+  } else {
+    const type = f.field_type === 'number' ? 'number' : f.field_type === 'date' ? 'date' : 'text';
+    input = `<input type="${type}" name="${name}"${req} style="${INPUT_STYLE}" />`;
+  }
+  return `
       <div style="margin-bottom: 12px;">
-        <label style="display: block; font-size: 14px; font-weight: 500; margin-bottom: 4px; color: #374151;">First Name</label>
-        <input type="text" name="first_name"
-          style="width: 100%; padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px; box-sizing: border-box;" />
+        <label style="${LABEL_STYLE}">${label}</label>
+        ${input}
       </div>`;
+}
 
-  // Last name
-  fieldsHtml += `
+export function generateEmbedHtml(form: Record<string, unknown>, apiBaseUrl: string, fields: Array<Record<string, any>> = []): string {
+  const formId = esc(form.id);
+  const style = (typeof form.style === 'string' ? JSON.parse(form.style as string) : (form.style || {})) as Record<string, string>;
+  const primaryColor = safeColor(style.primary_color, '#4f46e5');
+  const bgColor = safeColor(style.background_color, '#ffffff');
+  const submitUrl = `${apiBaseUrl.replace(/\/$/, '')}/api/v1/public/forms/${formId}/submit`;
+
+  let fieldsHtml = `
       <div style="margin-bottom: 12px;">
-        <label style="display: block; font-size: 14px; font-weight: 500; margin-bottom: 4px; color: #374151;">Last Name</label>
-        <input type="text" name="last_name"
-          style="width: 100%; padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px; box-sizing: border-box;" />
+        <label style="${LABEL_STYLE}">Email *</label>
+        <input type="email" name="email" required autocomplete="email" style="${INPUT_STYLE}" />
+      </div>
+      <div style="margin-bottom: 12px;">
+        <label style="${LABEL_STYLE}">First Name</label>
+        <input type="text" name="first_name" autocomplete="given-name" style="${INPUT_STYLE}" />
+      </div>
+      <div style="margin-bottom: 12px;">
+        <label style="${LABEL_STYLE}">Last Name</label>
+        <input type="text" name="last_name" autocomplete="family-name" style="${INPUT_STYLE}" />
       </div>`;
+  fieldsHtml += fields.map(fieldHtml).join('');
 
-  // Honeypot
-  const honeypotHtml = honeypotEnabled
+  const honeypotHtml = form.honeypot_enabled
     ? `\n      <div style="position: absolute; left: -9999px;" aria-hidden="true"><input type="text" name="hp_field" tabindex="-1" autocomplete="off" /></div>`
     : '';
 
   return `<!-- Rabbit Growth Signup Form -->
 <div id="mf-form-${formId}" style="max-width: 420px; margin: 0 auto; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
-  <form action="${submitUrl}" method="POST" style="background: ${bgColor}; padding: 24px; border-radius: 8px; border: 1px solid #e5e7eb;">
-    ${form.name ? `<h3 style="margin: 0 0 4px 0; font-size: 18px; color: #111827;">${form.name}</h3>` : ''}
-    ${form.description ? `<p style="margin: 0 0 16px 0; font-size: 14px; color: #6b7280;">${form.description}</p>` : '<div style="margin-bottom: 16px;"></div>'}
+  <form action="${submitUrl}" method="POST" style="position: relative; background: ${bgColor}; padding: 24px; border-radius: 8px; border: 1px solid #e5e7eb;">
+    ${form.name ? `<h3 style="margin: 0 0 4px 0; font-size: 18px; color: #111827;">${esc(form.name)}</h3>` : ''}
+    ${form.description ? `<p style="margin: 0 0 16px 0; font-size: 14px; color: #6b7280;">${esc(form.description)}</p>` : '<div style="margin-bottom: 16px;"></div>'}
 ${fieldsHtml}${honeypotHtml}
       <button type="submit"
         style="width: 100%; padding: 10px 16px; background: ${primaryColor}; color: #ffffff; border: none; border-radius: 6px; font-size: 14px; font-weight: 600; cursor: pointer;">
@@ -248,32 +288,27 @@ ${fieldsHtml}${honeypotHtml}
 (function(){
   var form = document.querySelector('#mf-form-${formId} form');
   var msg = document.getElementById('mf-msg-${formId}');
+  var btn = form.querySelector('button[type=submit]');
+  function show(text, ok){ msg.style.display = 'block'; msg.style.color = ok ? '#059669' : '#dc2626'; msg.textContent = text; }
   form.addEventListener('submit', function(e) {
     e.preventDefault();
-    var fd = new FormData(form);
-    var body = {};
-    fd.forEach(function(v,k){ body[k] = v; });
-    // Move custom_fields prefix keys into nested object
-    var cf = {};
-    Object.keys(body).forEach(function(k){
-      if(k.startsWith('cf_')){ cf[k.substring(3)] = body[k]; delete body[k]; }
+    var body = {}, cf = {};
+    new FormData(form).forEach(function(v,k){
+      if (k.indexOf('cf_') === 0) { cf[k.substring(3)] = String(v); } else { body[k] = v; }
     });
-    if(Object.keys(cf).length) body.custom_fields = cf;
-    fetch('${submitUrl}', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
-    }).then(function(r){ return r.json(); }).then(function(data){
-      if(data.redirect_url){ window.location.href = data.redirect_url; return; }
-      msg.style.display = 'block';
-      msg.style.color = '#059669';
-      msg.textContent = data.message || 'Thank you for subscribing!';
-      form.reset();
-    }).catch(function(){
-      msg.style.display = 'block';
-      msg.style.color = '#dc2626';
-      msg.textContent = 'Something went wrong. Please try again.';
-    });
+    form.querySelectorAll('input[type=checkbox][name^="cf_"]').forEach(function(el){ cf[el.name.substring(3)] = el.checked ? 'true' : 'false'; });
+    if (Object.keys(cf).length) body.custom_fields = cf;
+    btn.disabled = true;
+    fetch('${submitUrl}', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function(r){ return r.json().then(function(d){ return { ok: r.ok, data: d }; }); })
+      .then(function(res){
+        btn.disabled = false;
+        if (!res.ok) { show((res.data && res.data.message) || 'Something went wrong. Please try again.', false); return; }
+        if (res.data.redirect_url) { window.location.href = res.data.redirect_url; return; }
+        show(res.data.message || 'Thank you for subscribing!', true);
+        form.reset();
+      })
+      .catch(function(){ btn.disabled = false; show('Something went wrong. Please try again.', false); });
   });
 })();
 </script>`;

@@ -4,6 +4,8 @@ import { authenticate, checkTenantStatus } from '../auth/auth.middleware.js';
 import { createFormSchema, updateFormSchema, submitFormSchema } from './forms.schema.js';
 import * as formsService from './forms.service.js';
 import { env } from '../../config/env.js';
+import { AppError } from '../../shared/middleware/error-handler.js';
+import { clientIp, hitLimit } from '../../shared/utils/rate-limit.js';
 
 // ── Authenticated routes ──────────────────────────────────────
 export const formRouter = Router();
@@ -66,7 +68,8 @@ formRouter.delete('/:id', async (req: Request, res: Response, next: NextFunction
 formRouter.get('/:id/embed', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const form = await formsService.getForm(req.user!.org_id!, req.params.id as string);
-    const html = formsService.generateEmbedHtml(form, env.APP_URL);
+    const fields = await formsService.getFormFields(req.user!.org_id!, form);
+    const html = formsService.generateEmbedHtml(form, env.APP_URL, fields);
     res.json({ html });
   } catch (err) {
     next(err);
@@ -90,7 +93,15 @@ publicFormRouter.get('/:id', async (req: Request, res: Response, next: NextFunct
 publicFormRouter.post('/:id/submit', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const input = submitFormSchema.parse(req.body);
-    const result = await formsService.submitForm(req.params.id as string, input);
+    const ip = clientIp(req);
+    // Stops bots flooding a form (and the confirmation emails it sends)
+    if (
+      (ip && await hitLimit(`form:ip:${ip}`, 20)) ||
+      await hitLimit(`form:email:${req.params.id}:${input.email.toLowerCase()}`, 3)
+    ) {
+      throw new AppError(429, 'Too many sign-ups from here. Please try again in an hour.');
+    }
+    const result = await formsService.submitForm(req.params.id as string, input, { ip });
     res.json(result);
   } catch (err) {
     next(err);
