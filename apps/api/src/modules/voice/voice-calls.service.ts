@@ -24,6 +24,9 @@ export interface QueueCallInput {
   contactId?: string | null;
   source: 'manual' | 'automation' | 'api';
   userId?: string | null;
+  /** Place the call no earlier than this (the dialer also keeps to calling hours). */
+  scheduledAt?: Date | null;
+  leadId?: string | null;
 }
 
 /** Create a queued outbound call. The dialer places it within seconds. */
@@ -59,10 +62,11 @@ export async function queueCall(input: QueueCallInput) {
     provider: number.provider,
     status: 'queued',
     max_attempts: 1,
-    scheduled_at: new Date(),
+    scheduled_at: input.scheduledAt ?? new Date(),
+    ...(input.leadId ? { lead_id: input.leadId } : {}),
     created_by: input.userId ?? null,
   }).returning('*');
-  await nudgeDialer();
+  if (!input.scheduledAt || input.scheduledAt <= new Date()) await nudgeDialer();
   return call;
 }
 

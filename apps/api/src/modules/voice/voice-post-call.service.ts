@@ -124,6 +124,10 @@ ${transcript.slice(0, 40_000)}
     updates.lead_id = lead.id;
     const leadUpdates: Record<string, unknown> = { last_activity_at: new Date(), updated_at: new Date() };
     if (summary) leadUpdates.ai_summary = summary;
+    // What the agent found out (e.g. district, investment) is kept on the lead under the field's label
+    const labels = new Map((agent?.extraction_fields || []).map((f) => [f.key, f.label || f.key]));
+    const answers = Object.fromEntries(Object.entries(extracted).map(([k, v]) => [labels.get(k) || k, v]));
+    if (Object.keys(answers).length) leadUpdates.fields = db.raw(`coalesce(fields, '{}'::jsonb) || ?::jsonb`, [JSON.stringify(answers)]);
     await db('leads').where('id', lead.id).update(leadUpdates);
     // Stage and temperature go through updateLead so history, automations and a hand-set temperature are respected.
     const current = await db('leads').where('id', lead.id).first('status', 'temperature_set_by');

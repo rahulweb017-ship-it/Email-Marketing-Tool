@@ -178,7 +178,7 @@ function filteredLeads(orgId: string, userId: string, f: LeadFilters) {
 const LIST_COLUMNS = ['l.id', 'l.source', 'l.source_detail', 'l.name', 'l.email', 'l.phone', 'l.company', 'l.message', 'l.status',
   'l.score', 'l.temperature', 'l.temperature_set_by', 'l.ai_summary', 'l.contact_id', 'l.conversation_id', 'l.value', 'l.currency',
   'l.tags', 'l.follow_up_at', 'l.follow_up_note', 'l.assigned_to', 'l.lost_reason', 'l.stage_changed_at', 'l.campaign_type',
-  'l.campaign_id', 'l.last_activity_at', 'l.created_at', 'u.name as assigned_name'];
+  'l.campaign_id', 'l.last_activity_at', 'l.created_at', 'l.fields', 'l.first_reply_at', 'u.name as assigned_name'];
 
 function applySort(q: any, sort?: string) {
   switch (sort) {

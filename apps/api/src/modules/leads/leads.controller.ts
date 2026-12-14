@@ -11,6 +11,9 @@ import {
 } from './leads.schema.js';
 import * as leads from './leads.service.js';
 import { mapWebhookPayload } from './leads.utils.js';
+import * as intake from './lead-intake.service.js';
+import { queueIntake } from './lead-intake.service.js';
+import { PHARMA_QUESTIONS } from './lead-intake.utils.js';
 
 export const leadsRouter = Router();
 leadsRouter.use(authenticate, checkTenantStatus, requireModule('leads'));
@@ -25,6 +28,35 @@ const listFilters = (req: any) => ({
 });
 const idList = (v: unknown) => (typeof v === 'string' ? v.split(',') : []).map((s) => s.trim())
   .filter((s) => /^[0-9a-f-]{36}$/i.test(s));
+
+// ---------- Lead sources (IndiaMART) and instant reply ----------
+const pushUrl = (token: string) => `${env.APP_URL.replace(/\/+$/, '')}/webhooks/lead-sources/${token}`;
+const withPushUrl = (s: any) => s && ({ ...s, push_url: pushUrl(s.push_token), push_token: undefined });
+
+leadsRouter.get('/intake', async (req, res, next) => {
+  try {
+    const [settings, sources] = await Promise.all([intake.getIntake(org(req)), intake.listSources(org(req))]);
+    res.json({ settings, sources: sources.map(withPushUrl), presets: { pharma: PHARMA_QUESTIONS } });
+  } catch (err) { next(err); }
+});
+leadsRouter.put('/intake', requireRole('admin'), async (req, res, next) => {
+  try { res.json(await intake.saveIntake(org(req), req.body)); } catch (err) { next(err); }
+});
+leadsRouter.get('/intake/report', async (req, res, next) => {
+  try { res.json(await intake.intakeReport(org(req))); } catch (err) { next(err); }
+});
+leadsRouter.post('/sources/indiamart', requireRole('admin'), async (req, res, next) => {
+  try {
+    const key = typeof req.body?.key === 'string' ? req.body.key : '';
+    res.json(withPushUrl(await intake.connectIndiamart(org(req), key)));
+  } catch (err) { next(err); }
+});
+leadsRouter.post('/sources/:id/:action(pause|resume)', requireRole('admin'), async (req, res, next) => {
+  try { await intake.setSourcePaused(org(req), String(req.params.id), req.params.action === 'pause'); res.json({ ok: true }); } catch (err) { next(err); }
+});
+leadsRouter.delete('/sources/:id', requireRole('admin'), async (req, res, next) => {
+  try { await intake.deleteSource(org(req), String(req.params.id)); res.json({ ok: true }); } catch (err) { next(err); }
+});
 
 leadsRouter.get('/', async (req, res, next) => {
   try {
@@ -122,6 +154,14 @@ leadsRouter.post('/:id/whatsapp-reply', async (req, res, next) => {
 export const leadsWebhookRouter = Router();
 const WEBHOOK_PER_MINUTE = 120;
 
+// IndiaMART's push API (each lead posted as it arrives). The pull every 5 minutes catches anything missed.
+leadsWebhookRouter.post('/webhooks/lead-sources/:token', async (req, res, next) => {
+  try {
+    const created = await intake.receivePush(String(req.params.token), req.body);
+    res.json({ CODE: 200, STATUS: 'SUCCESS', created });
+  } catch (err) { next(err); }
+});
+
 leadsWebhookRouter.post('/webhooks/leads/:token', async (req, res, next) => {
   try {
     const orgId = await leads.orgForWebhookToken(String(req.params.token));
@@ -132,7 +172,9 @@ leadsWebhookRouter.post('/webhooks/leads/:token', async (req, res, next) => {
     if (hits > WEBHOOK_PER_MINUTE) throw new AppError(429, 'Too many leads in the last minute. Try again shortly.');
     const fields = mapWebhookPayload(req.body);
     if (!fields.name && !fields.email && !fields.phone) throw new AppError(400, 'Send at least a name, email or phone');
-    const { id, created } = await leads.upsertLead(orgId, { ...fields, source: fields.source!, qualify: true });
+    const { id, created } = await leads.upsertLead(orgId, { ...fields, source: fields.source! });
+    if (created) await queueIntake(id);
+    else await leads.queueQualification(id);
     res.status(created ? 201 : 200).json({ id, created });
   } catch (err) { next(err); }
 });

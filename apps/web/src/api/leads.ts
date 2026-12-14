@@ -1,6 +1,6 @@
 import api from './client';
 
-export type LeadSource = 'whatsapp' | 'call' | 'email' | 'website' | 'social' | 'ads' | 'manual' | 'api';
+export type LeadSource = 'whatsapp' | 'call' | 'email' | 'website' | 'social' | 'ads' | 'manual' | 'api' | 'indiamart' | 'tradeindia' | 'justdial';
 export type LeadStatus = 'new' | 'contacted' | 'interested' | 'negotiation' | 'won' | 'lost';
 export type Temperature = 'hot' | 'warm' | 'cold';
 
@@ -44,6 +44,8 @@ export interface Lead {
   assigned_to: string | null; assigned_name: string | null; lost_reason: string | null; stage_changed_at: string | null;
   campaign_type: 'email' | 'whatsapp' | null; campaign_id: string | null;
   last_activity_at: string; created_at: string;
+  /** Answers to the qualifying questions (question → answer) */
+  fields?: Record<string, string> | null; first_reply_at?: string | null;
 }
 
 export interface LeadEvent { id: number; type: string; body: string | null; created_at: string; user_name: string | null }
@@ -108,5 +110,23 @@ export const lookupLeads = (ids: { contact_ids?: string[]; conversation_ids?: st
   }).then((r) => r.data.data);
 export const markCampaignLeads = (input: { campaign_type: 'email' | 'whatsapp'; campaign_id: string; who: string; temperature: Temperature }) =>
   api.post<{ created: number; skipped: number; total: number; capped: boolean }>('/leads/mark-campaign', input).then((r) => r.data);
+export interface LeadIntake {
+  whatsapp: { enabled: boolean; account_id: string | null; template_id: string | null; media_url: string | null; media_type: 'document' | 'image'; variable_mapping: Record<string, string> };
+  call: { enabled: boolean; agent_id: string | null; number_id: string | null; delay_minutes: number };
+  notify: boolean; assign_user_ids: string[]; questions: string[]; auto_junk: boolean;
+}
+export interface LeadSourceRow {
+  id: string; kind: 'indiamart'; name: string; push_url: string; status: 'active' | 'error' | 'paused';
+  last_error: string | null; last_synced_at: string | null; last_lead_at: string | null; leads_imported: number;
+}
+export interface IntakeReportRow { source: LeadSource; leads: number; hot: number; won: number; junk: number; replied: number; median_reply_seconds: number | null }
+export const getLeadIntake = () =>
+  api.get<{ settings: LeadIntake; sources: LeadSourceRow[]; presets: { pharma: string[] } }>('/leads/intake').then((r) => r.data);
+export const saveLeadIntake = (s: LeadIntake) => api.put<LeadIntake>('/leads/intake', s).then((r) => r.data);
+export const getIntakeReport = () => api.get<IntakeReportRow[]>('/leads/intake/report').then((r) => r.data);
+export const connectIndiamart = (key: string) => api.post<LeadSourceRow>('/leads/sources/indiamart', { key }).then((r) => r.data);
+export const pauseLeadSource = (id: string, pause: boolean) => api.post(`/leads/sources/${id}/${pause ? 'pause' : 'resume'}`);
+export const deleteLeadSource = (id: string) => api.delete(`/leads/sources/${id}`);
+
 export const getLeadRules = () => api.get<LeadRules>('/leads/rules').then((r) => r.data);
 export const saveLeadRules = (rules: LeadRules) => api.put<LeadRules>('/leads/rules', rules).then((r) => r.data);

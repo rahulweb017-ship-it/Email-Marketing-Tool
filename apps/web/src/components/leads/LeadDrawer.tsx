@@ -225,6 +225,20 @@ export default function LeadDrawer({ id, team, onClose, onChanged }: { id: strin
               </div>
             )}
 
+            {lead.fields && Object.keys(lead.fields).length > 0 && (
+              <div>
+                <p className="mb-1 text-xs font-medium uppercase tracking-wide text-gray-500">What we know</p>
+                <dl className="divide-y divide-gray-100 dark:divide-gray-700 rounded-lg border border-gray-200 dark:border-gray-700 text-sm">
+                  {Object.entries(lead.fields).map(([k, v]) => (
+                    <div key={k} className="flex gap-3 px-3 py-2">
+                      <dt className="w-1/2 text-gray-500">{k}</dt>
+                      <dd className="w-1/2 font-medium text-gray-900 dark:text-gray-100">{v}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            )}
+
             <div className="rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50/60 dark:bg-rose-900/10 p-4">
               <div className="flex items-center justify-between gap-3">
                 <p className="flex items-center gap-1.5 text-sm font-semibold text-rose-800 dark:text-rose-200"><Sparkles className="h-4 w-4" /> AI qualification</p>

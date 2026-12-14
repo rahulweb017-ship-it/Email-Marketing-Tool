@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   Inbox, Plus, Search, MessageCircle, Mail, Megaphone, Webhook, Flame, Loader2, Copy, RefreshCw,
-  List, LayoutGrid, Zap, CalendarClock, User, Phone,
+  List, LayoutGrid, Zap, CalendarClock, User, Phone, Store,
 } from 'lucide-react';
 import clsx from 'clsx';
 import Modal from '../components/ui/Modal';
@@ -16,6 +16,7 @@ import {
 import LeadDrawer from '../components/leads/LeadDrawer';
 import LeadBoard from '../components/leads/LeadBoard';
 import AutoCaptureModal from '../components/leads/AutoCaptureModal';
+import LeadIntakeModal from '../components/leads/LeadIntakeModal';
 import { SOURCES, SourceBadge, StagePill, TemperaturePill, isOverdue, leadName, when } from '../components/leads/leadUi';
 
 const errMsg = (err: unknown, fallback: string) => aiErrorMessage(err, fallback);
@@ -43,6 +44,8 @@ export default function LeadsPage() {
   const [addOpen, setAddOpen] = useState(false);
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
+  const intakeOpen = params.get('settings') === 'sources';
+  const setIntakeOpen = (open: boolean) => setParams((p) => { const n = new URLSearchParams(p); if (open) n.set('settings', 'sources'); else n.delete('settings'); return n; });
   const activeId = params.get('lead');
   const openLead = useCallback((id: string | null) => {
     setParams((p) => { const n = new URLSearchParams(p); if (id) n.set('lead', id); else n.delete('lead'); return n; }, { replace: !id });
@@ -105,6 +108,9 @@ export default function LeadsPage() {
         <div className="flex flex-wrap gap-2">
           <button onClick={() => setRulesOpen(true)} className="flex items-center gap-2 px-4 py-2 border dark:border-gray-600 rounded-lg text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800">
             <Zap className="h-4 w-4" /> Auto-capture
+          </button>
+          <button onClick={() => setIntakeOpen(true)} className="flex items-center gap-2 px-4 py-2 border dark:border-gray-600 rounded-lg text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800">
+            <Store className="h-4 w-4" /> IndiaMART &amp; instant reply
           </button>
           <button onClick={() => setSourcesOpen(true)} className="flex items-center gap-2 px-4 py-2 border dark:border-gray-600 rounded-lg text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800">
             <Webhook className="h-4 w-4" /> Connect sources
@@ -253,6 +259,7 @@ export default function LeadsPage() {
       <AddLeadModal isOpen={addOpen} onClose={() => setAddOpen(false)} onCreated={(l) => { load(); openLead(l.id); }} />
       <SourcesModal isOpen={sourcesOpen} onClose={() => setSourcesOpen(false)} />
       <AutoCaptureModal isOpen={rulesOpen} onClose={() => setRulesOpen(false)} team={team} />
+      <LeadIntakeModal isOpen={intakeOpen} onClose={() => { setIntakeOpen(false); load(); }} team={team} />
     </div>
   );
 }

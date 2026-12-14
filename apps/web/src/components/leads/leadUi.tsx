@@ -1,5 +1,5 @@
 // Small shared pieces for leads: source badge, stage pill, temperature pill and chooser.
-import { Inbox, MessageCircle, Mail, Globe, Share2, Megaphone, PenLine, Webhook, Flame, Phone } from 'lucide-react';
+import { Inbox, MessageCircle, Mail, Globe, Share2, Megaphone, PenLine, Webhook, Flame, Phone, Store } from 'lucide-react';
 import clsx from 'clsx';
 import { TEMPERATURE_STYLES, stageColor, stageLabel, type Lead, type LeadSource, type Temperature } from '../../api/leads';
 
@@ -12,6 +12,9 @@ export const SOURCES: Record<LeadSource, { label: string; icon: typeof Inbox; co
   ads: { label: 'Ads', icon: Megaphone, color: 'text-orange-600 bg-orange-50 dark:bg-orange-900/30' },
   manual: { label: 'Added by team', icon: PenLine, color: 'text-gray-600 bg-gray-100 dark:bg-gray-700' },
   api: { label: 'Webhook / API', icon: Webhook, color: 'text-primary-600 bg-primary-50 dark:bg-primary-900/30' },
+  indiamart: { label: 'IndiaMART', icon: Store, color: 'text-red-700 bg-red-50 dark:bg-red-900/30' },
+  tradeindia: { label: 'TradeIndia', icon: Store, color: 'text-teal-700 bg-teal-50 dark:bg-teal-900/30' },
+  justdial: { label: 'JustDial', icon: Store, color: 'text-orange-700 bg-orange-50 dark:bg-orange-900/30' },
 };
 
 export const leadName = (l: Pick<Lead, 'name' | 'email' | 'phone'>) => l.name || l.email || l.phone || 'Unknown';
