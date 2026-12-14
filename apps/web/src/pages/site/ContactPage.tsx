@@ -35,6 +35,7 @@ export default function ContactPage() {
 
   const cards = [
     { icon: Mail, label: 'Email us', value: SITE.email, href: `mailto:${SITE.email}` },
+    { icon: Mail, label: 'Sales and plans', value: SITE.salesEmail, href: `mailto:${SITE.salesEmail}` },
   ];
 
   return (

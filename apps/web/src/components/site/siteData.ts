@@ -6,7 +6,7 @@ export const SITE = {
   name: 'Rabbit Growth',
   tagline: 'The AI-powered all-in-one marketing platform',
   email: 'contact@rabbitgrowth.si',
-  salesEmail: 'contact@rabbitgrowth.si',
+  salesEmail: 'sales@rabbitgrowth.si',
   hours: 'Monday to Saturday, 10:00 to 19:00 IST',
   /** Cheapest plan (a single module), used in website copy. Keep in step with the plans in super-admin. */
   priceFrom: '₹499',

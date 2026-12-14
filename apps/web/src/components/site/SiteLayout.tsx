@@ -184,6 +184,7 @@ function Footer() {
           </p>
           <div className="mt-6 space-y-2 text-sm text-slate-600">
             <a href={`mailto:${SITE.email}`} className="flex items-center gap-2 hover:text-brand-700"><Mail className="h-4 w-4" /> {SITE.email}</a>
+            <a href={`mailto:${SITE.salesEmail}`} className="flex items-center gap-2 hover:text-brand-700"><Mail className="h-4 w-4" /> {SITE.salesEmail} <span className="text-slate-400">(sales)</span></a>
           </div>
         </div>
 
