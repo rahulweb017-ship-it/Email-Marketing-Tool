@@ -18,6 +18,11 @@ export const planRequestSchema = z.object({
 
 export const trialSchema = z.object(selection).refine(hasSelection, { message: 'Choose a plan or at least one module' });
 
+export const topupRequestSchema = z.object({
+  pack: z.string().trim().min(1).max(40),
+  note: z.string().trim().max(1000).optional(),
+});
+
 export const markPaidSchema = z.object({ payment_ref: z.string().trim().min(3).max(120) });
 
 export const approveRequestSchema = z.object({

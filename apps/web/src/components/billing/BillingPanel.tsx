@@ -2,12 +2,13 @@ import { useCallback, useEffect, useState } from 'react';
 import clsx from 'clsx';
 import { AlertTriangle, CalendarClock, CheckCircle2, Gift, Loader2 } from 'lucide-react';
 import {
-  billingApi, formatINR, quote, STATE_LABELS,
+  billingApi, formatINR, quote, requestKindLabel, STATE_LABELS,
   type BillingInfo, type Cycle, type ModuleKey, type Plan, type Selection,
 } from '../../api/billing';
 import { useAuthStore } from '../../stores/auth.store';
 import PlanPicker, { CycleToggle, sameSelection } from './PlanPicker';
 import PaymentCard from './PaymentCard';
+import TopupPanel from './TopupPanel';
 import UsageMeters from './UsageMeters';
 
 const errMsg = (err: any, fallback: string) => err?.response?.data?.message || err?.response?.data?.error || fallback;
@@ -168,7 +169,16 @@ export default function BillingPanel({ paused = false }: { paused?: boolean }) {
         <div>
           <h3 className="mb-3 text-base font-semibold text-gray-900 dark:text-gray-100">Usage</h3>
           <UsageMeters billing={billing} />
+          <p className="mt-2 text-xs text-gray-500">WhatsApp messages sent through the official Meta API also have Meta's own per-message charge, paid directly to Meta.</p>
         </div>
+      )}
+
+      {billing.pending_topup && (
+        <PaymentCard request={billing.pending_topup} canAct={isAdmin} onChanged={refresh} />
+      )}
+
+      {billing.state !== 'paused' && (
+        <TopupPanel billing={billing} canBuy={isAdmin && !billing.pending_topup} onRequested={refresh} />
       )}
 
       {billing.recent_requests.length > 0 && (
@@ -177,7 +187,7 @@ export default function BillingPanel({ paused = false }: { paused?: boolean }) {
           <div className="rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 divide-y divide-gray-100 dark:divide-gray-700">
             {billing.recent_requests.map((r) => (
               <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-sm">
-                <span className="text-gray-700 dark:text-gray-200">{r.plan_names.join(' + ')} · {r.cycle === 'yearly' ? 'Yearly' : 'Monthly'} · {formatINR(r.amount)}</span>
+                <span className="text-gray-700 dark:text-gray-200">{r.plan_names.join(' + ')} · {requestKindLabel(r)} · {formatINR(r.amount)}</span>
                 <span className="flex items-center gap-3 text-xs text-gray-500">
                   {new Date(r.created_at).toLocaleDateString('en-IN')}
                   <span className={clsx('rounded-full px-2 py-0.5 font-medium',

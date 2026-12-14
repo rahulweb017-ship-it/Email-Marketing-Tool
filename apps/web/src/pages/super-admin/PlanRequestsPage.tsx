@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import clsx from 'clsx';
 import { Check, Loader2, X } from 'lucide-react';
-import { formatINR, planRequestsAdminApi, type Cycle, type PlanRequest } from '../../api/billing';
+import { formatINR, planRequestsAdminApi, requestKindLabel, type Cycle, type PlanRequest } from '../../api/billing';
 import { useToastStore } from '../../stores/toast.store';
 
 const STATUS_TABS = [
@@ -45,7 +45,7 @@ export default function PlanRequestsPage() {
 
   const open = (r: PlanRequest, kind: 'approve' | 'reject') => {
     setActing({ id: r.id, kind });
-    setForm({ payment_ref: r.payment_ref || '', cycle: r.cycle, note: '' });
+    setForm({ payment_ref: r.payment_ref || '', cycle: r.cycle || 'monthly', note: '' });
   };
 
   const submit = async (r: PlanRequest) => {
@@ -111,7 +111,7 @@ export default function PlanRequestsPage() {
                     )}
                   </div>
                   <div className="mt-1 text-sm text-gray-700 dark:text-gray-300">
-                    {r.plan_names.join(' + ')} · {r.cycle === 'yearly' ? 'Yearly' : 'Monthly'} · <b>{formatINR(r.amount)}</b>
+                    {r.plan_names.join(' + ')} · {requestKindLabel(r)} · <b>{formatINR(r.amount)}</b>
                   </div>
                   <div className="mt-1 text-xs text-gray-500 space-x-3">
                     <span>Ref <span className="font-mono">{r.reference}</span></span>
@@ -145,14 +145,14 @@ export default function PlanRequestsPage() {
                         <input value={form.payment_ref} onChange={(e) => setForm({ ...form, payment_ref: e.target.value })}
                           className="w-56 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm dark:border-gray-600 dark:bg-gray-800" />
                       </label>
-                      <label className="text-sm">
+                      {r.kind !== 'topup' && <label className="text-sm">
                         <span className="mb-1 block text-xs text-gray-500">Period</span>
                         <select value={form.cycle} onChange={(e) => setForm({ ...form, cycle: e.target.value as Cycle })}
                           className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm dark:border-gray-600 dark:bg-gray-800">
                           <option value="monthly">1 month</option>
                           <option value="yearly">1 year</option>
                         </select>
-                      </label>
+                      </label>}
                       <label className="flex-1 min-w-[200px] text-sm">
                         <span className="mb-1 block text-xs text-gray-500">Note (optional)</span>
                         <input value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })}

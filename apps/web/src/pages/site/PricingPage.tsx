@@ -19,6 +19,7 @@ const FAQ = [
   { q: 'What is "Build your own"?', a: 'Pay only for the modules you need: Email, WhatsApp, Social media or AI calling. Leads, Copilot, contacts, lists and segments come with every plan. If a bundle works out cheaper, we\'ll tell you.' },
   { q: 'What about GST and invoices?', a: 'Add your GST number in the note when you choose your plan and we\'ll send a proper invoice.' },
   { q: 'Do WhatsApp and AI calling charges include Meta or telecom fees?', a: 'The plan covers using Rabbit Growth. If you connect the official WhatsApp Cloud API, Meta bills its own conversation charges to your Meta account.' },
+  { q: 'What if I run out of AI credits or calling minutes?', a: 'Buy a top-up from Plan & billing: 1,000 AI credits for ₹299, 5,000 for ₹999, 100 AI calling minutes for ₹700 or 500 minutes for ₹3,000. A top-up adds to that month\'s allowance as soon as your payment is confirmed.' },
 ];
 
 type Row = { label: string; get: (p: Plan) => string | boolean };

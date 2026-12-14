@@ -2,7 +2,7 @@ import { db } from '../../config/database.js';
 import { redis } from '../../config/redis.js';
 import { AppError } from '../../shared/middleware/error-handler.js';
 import { effectiveModules, type ModuleMap } from '../organization/modules.config.js';
-import { billingState, mergePlanLimits, periodEnd, LIMIT_KEYS, type BillingState, type LimitKey } from '../billing/billing.utils.js';
+import { applyTopups, billingState, mergePlanLimits, periodEnd, topupPeriod, LIMIT_KEYS, type BillingState, type LimitKey } from '../billing/billing.utils.js';
 
 export interface OrgBillingInfo {
   state: BillingState;
@@ -59,7 +59,10 @@ export async function getOrgLimits(orgId: string): Promise<OrgLimits> {
 
   const now = new Date();
   const state = billingState(org, now);
-  const merged = mergePlanLimits(plans, parseJson(org.limits_override), state);
+  // Top-up packs bought for this month add to AI credits / call minutes
+  const packs = await db('plan_requests').where({ org_id: orgId, kind: 'topup', status: 'approved', topup_period: topupPeriod(now) })
+    .select('topup_ai_credits', 'topup_call_minutes');
+  const merged = applyTopups(mergePlanLimits(plans, parseJson(org.limits_override), state), packs, state);
   const end = periodEnd(org);
   const iso = (d: unknown) => (d ? new Date(d as string).toISOString() : null);
 

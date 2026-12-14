@@ -8,7 +8,7 @@ import { createNotification } from '../notifications/notification.service.js';
 import { getCallMinutesUsage, getOrgLimits, getWhatsAppUsage, invalidateLimitsCache } from '../usage/usage.service.js';
 import { upiUri } from '../whatsapp/whatsapp-payment.utils.js';
 import {
-  billingState, daysLeft, nextExpiry, periodEnd, quoteFor, reminderDue, trialEnd, type Cycle,
+  billingState, daysLeft, nextExpiry, periodEnd, quoteFor, reminderDue, trialEnd, topupPack, topupPeriod, TOPUP_PACKS, type Cycle,
 } from './billing.utils.js';
 
 const PLAN_COLUMNS = [
@@ -103,6 +103,16 @@ const requestRef = (id: string) => `RG-${id.slice(0, 8).toUpperCase()}`;
 
 async function shapeRequest(r: any) {
   if (!r) return null;
+  if (r.kind === 'topup') {
+    const amount = Number(r.amount);
+    return {
+      ...r,
+      amount,
+      reference: requestRef(r.id),
+      plan_names: [topupPack(r.topup_key)?.label || 'Top-up'],
+      payment: r.status === 'pending' ? paymentInstructions(amount, requestRef(r.id)) : null,
+    };
+  }
   const ids = [r.bundle_plan_id, ...(r.module_plan_ids || [])].filter(Boolean);
   const plans = ids.length ? await db('plans').whereIn('id', ids).select('id', 'display_name', 'kind') : [];
   const amount = Number(r.amount);
@@ -124,7 +134,7 @@ export async function getBilling(orgId: string) {
     ids.length ? db('plans').whereIn('id', ids).select(PLAN_COLUMNS) : Promise.resolve([]),
     db('contacts').where('org_id', orgId).count('id as n').first(),
     db('users').where({ org_id: orgId, is_active: true }).count('id as n').first(),
-    db('plan_requests').where({ org_id: orgId, status: 'pending' }).first(),
+    db('plan_requests').where({ org_id: orgId, status: 'pending', kind: 'plan' }).first(),
     db('plan_requests').where('org_id', orgId).whereNot('status', 'pending').orderBy('created_at', 'desc').limit(5),
     redis.get(`org:emails:${orgId}:${period()}`),
     redis.get(`org:ai:${orgId}:${period()}`),
@@ -150,6 +160,9 @@ export async function getBilling(orgId: string) {
       call_minutes: { used: minutes, limit: limits.max_call_minutes_per_month },
     },
     pending_request: await shapeRequest(pending),
+    pending_topup: await shapeRequest(await db('plan_requests').where({ org_id: orgId, status: 'pending', kind: 'topup' }).first()),
+    topups_this_month: (await db('plan_requests').where({ org_id: orgId, kind: 'topup', status: 'approved', topup_period: topupPeriod() })
+      .select('topup_key', 'topup_ai_credits', 'topup_call_minutes', 'handled_at')).map((t: any) => ({ ...t, label: topupPack(t.topup_key)?.label || 'Top-up' })),
     recent_requests: await Promise.all(recent.map(shapeRequest)),
     payment_configured: !!(env.BILLING_UPI_ID || env.BILLING_BANK_DETAILS),
   };
@@ -160,12 +173,38 @@ export async function createRequest(orgId: string, userId: string, input: { bund
   const sel = await resolveSelection(input);
   const amount = quoteFor({ bundle: sel.bundle, modules: sel.modules }, input.cycle);
   const row = await db.transaction(async (trx) => {
-    await trx('plan_requests').where({ org_id: orgId, status: 'pending' }).update({ status: 'cancelled', updated_at: new Date() });
+    await trx('plan_requests').where({ org_id: orgId, status: 'pending', kind: 'plan' }).update({ status: 'cancelled', updated_at: new Date() });
     const [r] = await trx('plan_requests').insert({
       org_id: orgId, user_id: userId,
       bundle_plan_id: sel.bundle?.id ?? null,
       module_plan_ids: sel.bundle ? [] : sel.modules.map((m) => m.id),
       cycle: input.cycle, amount, customer_note: input.note || null,
+    }).returning('*');
+    return r;
+  });
+  return shapeRequest(row);
+}
+
+export function listTopupPacks() {
+  return TOPUP_PACKS;
+}
+
+/** Ask for a top-up pack (paid by UPI / bank like a plan). A newer one replaces an older unpaid one. */
+export async function createTopupRequest(orgId: string, userId: string, input: { pack: string; note?: string }) {
+  const pack = topupPack(input.pack);
+  if (!pack) throw new AppError(400, 'That top-up is not available');
+  const org = await db('organizations').where('id', orgId).first();
+  if (!org || billingState(org) === 'paused') throw new AppError(400, 'Choose a plan first; top-ups add to an active plan');
+  if (pack.call_minutes > 0) {
+    const limits = await getOrgLimits(orgId);
+    if (!limits.features?.voice) throw new AppError(400, 'Your plan does not include AI calling');
+  }
+  const row = await db.transaction(async (trx) => {
+    await trx('plan_requests').where({ org_id: orgId, status: 'pending', kind: 'topup' }).update({ status: 'cancelled', updated_at: new Date() });
+    const [r] = await trx('plan_requests').insert({
+      org_id: orgId, user_id: userId, kind: 'topup', topup_key: pack.key,
+      topup_ai_credits: pack.ai_credits, topup_call_minutes: pack.call_minutes,
+      cycle: null, amount: pack.price, customer_note: input.note || null,
     }).returning('*');
     return r;
   });
@@ -207,6 +246,7 @@ export async function approveRequest(adminId: string, id: string, input: { payme
   if (req.status !== 'pending') throw new AppError(400, `This request is already ${req.status}`);
   const org = await db('organizations').where('id', req.org_id).first();
   if (!org) throw new AppError(404, 'Organization not found');
+  if (req.kind === 'topup') return approveTopup(adminId, req, input);
   const cycle: Cycle = input.cycle || req.cycle;
   const now = new Date();
   const currentEnd = billingState(org, now) === 'active' ? org.plan_expires_at : null;
@@ -231,6 +271,24 @@ export async function approveRequest(adminId: string, id: string, input: { payme
   await createNotification(org.id, {
     title: `Payment received. ${shaped!.plan_names.join(' + ')} is active`,
     body: `Your plan runs until ${expires.toLocaleDateString('en-IN', { dateStyle: 'medium' })}. Thank you!`,
+    type: 'success',
+    link: '/settings?tab=billing',
+  }).catch(() => undefined);
+  return shaped;
+}
+
+/** A top-up's payment arrived: it adds to this month's allowance (India time). */
+async function approveTopup(adminId: string, req: any, input: { payment_ref?: string; admin_note?: string }) {
+  const now = new Date();
+  await db('plan_requests').where({ id: req.id, status: 'pending' }).update({
+    status: 'approved', topup_period: topupPeriod(now), payment_ref: input.payment_ref || req.payment_ref, admin_note: input.admin_note || null,
+    handled_by: adminId, handled_at: now, updated_at: now,
+  });
+  await invalidateLimitsCache(req.org_id);
+  const shaped = await shapeRequest(await db('plan_requests').where('id', req.id).first());
+  await createNotification(req.org_id, {
+    title: `Payment received. ${shaped!.plan_names[0]} added`,
+    body: 'It adds to this month\'s allowance and is available now. Thank you!',
     type: 'success',
     link: '/settings?tab=billing',
   }).catch(() => undefined);

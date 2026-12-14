@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { authenticate, checkTenantStatus, requireRole } from '../auth/auth.middleware.js';
-import { approveRequestSchema, markPaidSchema, planRequestSchema, rejectRequestSchema, trialSchema } from './billing.schema.js';
+import { approveRequestSchema, markPaidSchema, planRequestSchema, rejectRequestSchema, topupRequestSchema, trialSchema } from './billing.schema.js';
 import * as billing from './billing.service.js';
 import { logAudit } from '../super-admin/super-admin.service.js';
 
@@ -10,6 +10,11 @@ const org = (req: any) => req.user!.org_id as string;
 /** Public: the pricing page and sign-up read the plans on sale. */
 billingRouter.get('/plans', async (_req, res, next) => {
   try { res.json({ data: await billing.listPublicPlans() }); } catch (err) { next(err); }
+});
+
+/** Public: top-up packs (extra AI credits / calling minutes for the month). */
+billingRouter.get('/topups', (_req, res) => {
+  res.json({ data: billing.listTopupPacks() });
 });
 
 // Everything below is for a signed-in organization. A paused organization can still reach these.
@@ -25,6 +30,10 @@ billingRouter.post('/trial', requireRole('admin'), async (req, res, next) => {
 
 billingRouter.post('/request', requireRole('admin'), async (req, res, next) => {
   try { res.status(201).json(await billing.createRequest(org(req), req.user!.id, planRequestSchema.parse(req.body))); } catch (err) { next(err); }
+});
+
+billingRouter.post('/topup', requireRole('admin'), async (req, res, next) => {
+  try { res.status(201).json(await billing.createTopupRequest(org(req), req.user!.id, topupRequestSchema.parse(req.body))); } catch (err) { next(err); }
 });
 
 billingRouter.post('/request/:id/paid', requireRole('admin'), async (req, res, next) => {

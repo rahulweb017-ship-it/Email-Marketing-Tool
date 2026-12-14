@@ -42,7 +42,9 @@ export interface PlanRequest {
   org_id: string;
   bundle_plan_id: string | null;
   module_plan_ids: string[];
-  cycle: Cycle;
+  kind: 'plan' | 'topup';
+  topup_key: string | null;
+  cycle: Cycle | null;
   amount: number;
   currency: string;
   status: 'pending' | 'approved' | 'rejected' | 'cancelled';
@@ -77,9 +79,17 @@ export interface BillingInfo {
   modules: Record<string, { enabled: boolean; in_plan: boolean; switched_on: boolean }>;
   usage: Record<'contacts' | 'users' | 'emails' | 'whatsapp' | 'ai_credits' | 'call_minutes', Meter>;
   pending_request: PlanRequest | null;
+  pending_topup: PlanRequest | null;
+  topups_this_month: { topup_key: string; label: string; topup_ai_credits: number; topup_call_minutes: number; handled_at: string }[];
   recent_requests: PlanRequest[];
   payment_configured: boolean;
 }
+
+export interface TopupPack { key: string; label: string; ai_credits: number; call_minutes: number; price: number }
+
+/** "Monthly", "Yearly" or "Top-up" for a request. */
+export const requestKindLabel = (r: Pick<PlanRequest, 'kind' | 'cycle'>) =>
+  r.kind === 'topup' ? 'Top-up for this month' : r.cycle === 'yearly' ? 'Yearly' : 'Monthly';
 
 /** What the customer picked: one bundle, or their own set of modules. */
 export type Selection = { plan: string } | { modules: ModuleKey[] };
@@ -134,6 +144,9 @@ export const billingApi = {
   markPaid: (id: string, payment_ref: string) =>
     api.post<PlanRequest>(`/billing/request/${id}/paid`, { payment_ref }).then((r) => r.data),
   cancel: (id: string) => api.post(`/billing/request/${id}/cancel`),
+  topups: () => api.get<{ data: TopupPack[] }>('/billing/topups').then((r) => r.data.data),
+  requestTopup: (pack: string, note?: string) =>
+    api.post<PlanRequest>('/billing/topup', { pack, note: note || undefined }).then((r) => r.data),
 };
 
 export const planRequestsAdminApi = {

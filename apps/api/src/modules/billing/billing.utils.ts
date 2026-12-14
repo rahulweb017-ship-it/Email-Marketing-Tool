@@ -153,3 +153,39 @@ export function reminderDue(end: Date | null, remindedAt: Date | string | null |
   }
   return null;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Top-up packs: extra AI credits / AI calling minutes for the current month, paid like plans.
+// ---------------------------------------------------------------------------------------------
+
+export interface TopupPack { key: string; label: string; ai_credits: number; call_minutes: number; price: number }
+
+export const TOPUP_PACKS: TopupPack[] = [
+  { key: 'ai_1000', label: '1,000 AI credits', ai_credits: 1000, call_minutes: 0, price: 299 },
+  { key: 'ai_5000', label: '5,000 AI credits', ai_credits: 5000, call_minutes: 0, price: 999 },
+  { key: 'calls_100', label: '100 AI calling minutes', ai_credits: 0, call_minutes: 100, price: 700 },
+  { key: 'calls_500', label: '500 AI calling minutes', ai_credits: 0, call_minutes: 500, price: 3000 },
+];
+
+export function topupPack(key: string): TopupPack | null {
+  return TOPUP_PACKS.find((p) => p.key === key) ?? null;
+}
+
+/** "YYYY-MM" in India time: the month a top-up approved at `now` counts towards. */
+export function topupPeriod(now = new Date()): string {
+  const ist = new Date(now.getTime() + 330 * 60_000);
+  return `${ist.getUTCFullYear()}-${String(ist.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+/** Adds this month's approved packs to the limits. Unlimited (null) stays unlimited; a paused account gets nothing. */
+export function applyTopups<T extends Partial<Limits>>(limits: T, packs: { topup_ai_credits?: number | string; topup_call_minutes?: number | string }[], state: BillingState): T {
+  if (state === 'paused' || packs.length === 0) return limits;
+  const sum = (k: 'topup_ai_credits' | 'topup_call_minutes') => packs.reduce((n, p) => n + Number(p[k] || 0), 0);
+  const out = { ...limits };
+  const add = (key: 'max_ai_credits_per_month' | 'max_call_minutes_per_month', extra: number) => {
+    if (extra > 0 && out[key] !== null) (out as Partial<Limits>)[key] = Number(out[key] || 0) + extra;
+  };
+  add('max_ai_credits_per_month', sum('topup_ai_credits'));
+  add('max_call_minutes_per_month', sum('topup_call_minutes'));
+  return out;
+}

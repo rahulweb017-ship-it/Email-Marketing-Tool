@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { CheckCircle2, Clock, Copy, ExternalLink, X } from 'lucide-react';
-import { billingApi, formatINR, type PlanRequest } from '../../api/billing';
+import { billingApi, formatINR, requestKindLabel, type PlanRequest } from '../../api/billing';
 
 const errMsg = (err: any, fallback: string) => err?.response?.data?.message || err?.response?.data?.error || fallback;
 
@@ -43,7 +43,7 @@ export default function PaymentCard({ request, canAct, onChanged }: {
         <div>
           <div className="text-xs font-medium uppercase tracking-wide text-primary-700 dark:text-primary-300">Waiting for payment</div>
           <div className="mt-1 text-lg font-semibold text-gray-900 dark:text-gray-100">
-            {request.plan_names.join(' + ')} · {request.cycle === 'yearly' ? 'Yearly' : 'Monthly'}
+            {request.plan_names.join(' + ')} · {requestKindLabel(request)}
           </div>
           <div className="text-2xl font-bold text-gray-900 dark:text-gray-100">{formatINR(request.amount)}</div>
           <div className="mt-1 text-xs text-gray-500">Reference <span className="font-mono">{request.reference}</span> · asked on {new Date(request.created_at).toLocaleDateString('en-IN')}</div>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { billingState, daysLeft, mergePlanLimits, nextExpiry, quoteFor, reminderDue } from './billing.utils.js';
+import { applyTopups, billingState, daysLeft, mergePlanLimits, nextExpiry, quoteFor, reminderDue, topupPack, topupPeriod } from './billing.utils.js';
 
 const now = new Date('2026-12-10T10:00:00Z');
 
@@ -89,5 +89,28 @@ describe('reminders and days left', () => {
     expect(daysLeft(end, now)).toBe(2);
     expect(daysLeft('2026-12-01T00:00:00Z', now)).toBe(0);
     expect(daysLeft(null, now)).toBeNull();
+  });
+});
+
+describe('top-ups', () => {
+  it('adds this month\'s packs to AI credits and call minutes', () => {
+    const limits = { max_ai_credits_per_month: 1000, max_call_minutes_per_month: 30, max_contacts: 10000 };
+    const out = applyTopups(limits, [{ topup_ai_credits: 1000, topup_call_minutes: 0 }, { topup_ai_credits: '0', topup_call_minutes: '100' }], 'active');
+    expect(out).toEqual({ max_ai_credits_per_month: 2000, max_call_minutes_per_month: 130, max_contacts: 10000 });
+  });
+
+  it('keeps unlimited unlimited and gives a paused account nothing', () => {
+    expect(applyTopups({ max_ai_credits_per_month: null }, [{ topup_ai_credits: 500 }], 'legacy').max_ai_credits_per_month).toBeNull();
+    expect(applyTopups({ max_ai_credits_per_month: 0 }, [{ topup_ai_credits: 500 }], 'paused').max_ai_credits_per_month).toBe(0);
+  });
+
+  it('counts the month in India time', () => {
+    expect(topupPeriod(new Date('2026-12-31T19:00:00Z'))).toBe('2027-01');
+    expect(topupPeriod(new Date('2026-12-31T18:00:00Z'))).toBe('2026-12');
+  });
+
+  it('knows the packs', () => {
+    expect(topupPack('calls_500')).toMatchObject({ call_minutes: 500, price: 3000 });
+    expect(topupPack('nope')).toBeNull();
   });
 });
