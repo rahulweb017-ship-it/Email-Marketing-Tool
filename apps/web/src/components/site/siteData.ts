@@ -122,7 +122,7 @@ export const FEATURES: Feature[] = [
     short: 'AI in every channel: it writes your campaigns, replies on WhatsApp, makes calls and qualifies leads.',
     headline: 'AI in every part of your marketing',
     description:
-      'Rabbit AI, powered by Claude, learns your brand voice once and uses it everywhere. It writes emails, subject lines, social posts and WhatsApp messages, suggests replies in the inbox and answers customers around the clock. When it is unsure, it hands the chat to a person.',
+      'Rabbit AI learns your brand voice once and uses it everywhere. It writes emails, subject lines, social posts and WhatsApp messages, suggests replies in the inbox and answers customers around the clock. When it is unsure, it hands the chat to a person.',
     highlights: ['AI marketing copilot', 'AI email and post writer', 'AI image generation', '24/7 WhatsApp replies', 'AI voice calls', 'Lead qualification'],
     details: [
       { title: 'AI marketing copilot', text: 'Ask "how did last month go?" or "help me win back quiet customers" and get answers from your real numbers, plus campaign, segment and automation drafts you create with one click.' },

@@ -11,6 +11,7 @@ const NAV = [
   { to: '/', label: 'Home' },
   { to: '/features', label: 'Features', menu: true },
   { to: '/pricing', label: 'Pricing' },
+  { to: '/blog', label: 'Blog' },
   { to: '/about', label: 'About' },
   { to: '/contact', label: 'Contact' },
 ];
@@ -211,6 +212,7 @@ function Footer() {
           <h3 className="text-sm font-semibold text-slate-900">Company</h3>
           <ul className="mt-4 space-y-2.5 text-sm">
             <li><Link to="/about" className="text-slate-600 hover:text-brand-700">About us</Link></li>
+            <li><Link to="/blog" className="text-slate-600 hover:text-brand-700">Blog</Link></li>
             <li><Link to="/contact" className="text-slate-600 hover:text-brand-700">Contact</Link></li>
             <li><Link to="/signup" className="text-slate-600 hover:text-brand-700">Start free trial</Link></li>
             <li><Link to="/register" className="text-slate-600 hover:text-brand-700">Book a demo</Link></li>

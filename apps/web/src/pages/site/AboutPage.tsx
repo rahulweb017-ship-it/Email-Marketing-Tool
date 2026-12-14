@@ -75,7 +75,7 @@ export default function AboutPage() {
           <Sparkles className="mx-auto h-8 w-8 text-rose-600" />
           <h2 className="mt-4 font-display text-2xl font-bold text-slate-900 sm:text-3xl">How we use AI</h2>
           <p className="mx-auto mt-4 max-w-2xl leading-relaxed text-slate-600">
-            Rabbit AI is powered by Claude from Anthropic. It writes from the brand voice and business information you give it, never invents prices or offers, follows reply limits and passes any chat it is unsure about to your team. AI calling agents always offer a person or a call-back, and stop calling anyone who asks them to. Every plan includes a clear monthly AI credit allowance, and you can switch the WhatsApp bot off for any number at any time.
+            Rabbit AI runs on leading AI models. It writes from the brand voice and business information you give it, never invents prices or offers, follows reply limits and passes any chat it is unsure about to your team. AI calling agents always offer a person or a call-back, and stop calling anyone who asks them to. Every plan includes a clear monthly AI credit allowance, and you can switch the WhatsApp bot off for any number at any time.
           </p>
         </Reveal>
       </section>

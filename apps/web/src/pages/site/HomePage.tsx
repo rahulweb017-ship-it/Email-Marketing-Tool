@@ -748,7 +748,7 @@ function AiSection() {
             center={false}
             eyebrow="AI at the core"
             title={<>Meet <GradientText>Rabbit AI</GradientText>, your AI marketing team</>}
-            subtitle="Powered by Claude, Rabbit AI learns your brand voice once and works across email, WhatsApp, calls and social. When it is unsure, it hands over to your team."
+            subtitle="Rabbit AI learns your brand voice once and works across email, WhatsApp, calls and social. When it is unsure, it hands over to your team."
           />
           <div className="mt-10 grid gap-5 sm:grid-cols-2">
             {points.map((p, i) => (
@@ -886,7 +886,7 @@ const FAQS = [
   { q: 'Which languages can the AI calling agents speak?', a: 'Hindi (including Hinglish), Indian English, Tamil, Telugu and Kannada. The agent replies in the language the caller uses, can transfer the call to a person and sends a summary after every call.' },
   { q: 'Is WhatsApp sending safe for my number?', a: 'For bulk sending we recommend the official WhatsApp Business (Meta Cloud) API. You can also link a number by QR code, which is not official WhatsApp tooling and carries a risk of the number being restricted, so we add pacing, daily limits, quiet hours and auto-pause to reduce that risk.' },
   { q: 'Does it work with Shopify and WooCommerce?', a: 'Yes. Connect your store with one webhook link to confirm cash-on-delivery orders and recover abandoned carts on WhatsApp. Answers are written back to the order.' },
-  { q: 'How does Rabbit AI work?', a: 'It uses Claude, an AI model by Anthropic, together with the brand voice and business information you give it. It never invents prices or offers, and hands sensitive or unclear chats to your team. Each plan includes monthly AI credits.' },
+  { q: 'How does Rabbit AI work?', a: 'It uses leading AI models together with the brand voice and business information you give it. It never invents prices or offers, and hands sensitive or unclear chats to your team. Each plan includes monthly AI credits.' },
   { q: 'Can I bring my existing contacts?', a: 'Yes. Upload any CSV file. Columns are matched automatically, and contacts can have an email address, a phone number or both.' },
 ];
 
