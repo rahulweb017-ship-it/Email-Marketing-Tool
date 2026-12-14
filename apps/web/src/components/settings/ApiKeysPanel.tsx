@@ -30,6 +30,7 @@ const AVAILABLE_SCOPES = [
   { value: 'lists:read', label: 'Lists: Read', group: 'Lists' },
   { value: 'lists:write', label: 'Lists: Write', group: 'Lists' },
   { value: 'analytics:read', label: 'Analytics: Read', group: 'Analytics' },
+  { value: 'whatsapp:send', label: 'WhatsApp: Send messages (Pro and Enterprise)', group: 'WhatsApp' },
 ];
 
 export default function ApiKeysPanel() {
@@ -221,6 +222,24 @@ export default function ApiKeysPanel() {
           ))}
         </div>
       )}
+
+      {/* WhatsApp sending API, short how-to */}
+      <details className="rounded-lg border border-gray-200 bg-white p-4 text-sm dark:border-gray-700 dark:bg-gray-800">
+        <summary className="cursor-pointer font-medium text-gray-900 dark:text-gray-100">Send WhatsApp messages from your website or app</summary>
+        <p className="mt-2 text-gray-600 dark:text-gray-300">
+          Create a key with the <b>WhatsApp: Send messages</b> permission (Pro and Enterprise plans). Messages go out from your connected number at its normal pace.
+          On the official Meta API, a customer who hasn't written to you in 24 hours can only get an approved template.
+        </p>
+        <pre className="mt-3 overflow-x-auto rounded-lg bg-gray-900 p-3 text-xs text-gray-100">{`curl -X POST ${window.location.origin}/api/v1/whatsapp-api/messages \\
+  -H "Authorization: Bearer sk-..." \\
+  -H "Content-Type: application/json" \\
+  -d '{"to": "+919876543210", "template_name": "order_update", "variables": {"1": "Priya", "2": "ORD-123"}}'`}</pre>
+        <ul className="mt-3 list-disc space-y-1 pl-5 text-gray-600 dark:text-gray-300">
+          <li><code>POST /api/v1/whatsapp-api/messages</code>: <code>to</code>, and <code>text</code>, <code>media</code> or a template (<code>template_name</code> / <code>template_id</code> with <code>variables</code>). Optional <code>account_id</code>, <code>buttons</code> (up to 3).</li>
+          <li><code>GET /api/v1/whatsapp-api/messages/:id</code>: status (queued, sent, delivered, read, failed).</li>
+          <li><code>GET /api/v1/whatsapp-api/accounts</code> and <code>/templates</code>: your numbers and templates.</li>
+        </ul>
+      </details>
 
       {/* Create API Key Modal */}
       <Modal

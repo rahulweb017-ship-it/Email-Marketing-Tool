@@ -13,6 +13,7 @@ const FEATURE_FLAGS: { key: string; label: string }[] = [
   { key: 'voice_ai', label: 'AI call agents' },
   { key: 'api_keys', label: 'API keys' },
   { key: 'webhooks', label: 'Webhooks' },
+  { key: 'whatsapp_api', label: 'WhatsApp sending API' },
   { key: 'ab_testing', label: 'A/B testing' },
 ];
 

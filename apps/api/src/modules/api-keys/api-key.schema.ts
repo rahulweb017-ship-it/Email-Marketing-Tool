@@ -7,6 +7,7 @@ export const createApiKeySchema = z.object({
     'campaigns:read', 'campaigns:write',
     'lists:read', 'lists:write',
     'analytics:read',
+    'whatsapp:send',
   ])).min(1),
   expires_in_days: z.number().min(1).max(365).optional(),
 });
