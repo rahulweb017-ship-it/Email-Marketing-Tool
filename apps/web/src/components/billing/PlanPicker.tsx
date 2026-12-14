@@ -1,7 +1,7 @@
 import clsx from 'clsx';
 import { Check, Mail, MessageCircle, Phone, Share2 } from 'lucide-react';
 import {
-  MODULE_ORDER, cheaperBundle, formatINR, priceOf, quote,
+  MODULE_ORDER, cheaperBundle, formatINR, isFreePlan, priceOf, quote,
   type Cycle, type ModuleKey, type Plan, type Selection,
 } from '../../api/billing';
 
@@ -54,7 +54,7 @@ export default function PlanPicker({ plans, value, onChange, cycle, current }: {
 
   return (
     <div className="space-y-5">
-      <div className="grid gap-3 md:grid-cols-3">
+      <div className={clsx('grid gap-3 md:grid-cols-2', bundles.length > 3 ? 'xl:grid-cols-4' : 'lg:grid-cols-3')}>
         {bundles.map((b) => {
           const selected = !!value && 'plan' in value && value.plan === b.name;
           const isCurrent = !!current && 'plan' in current && current.plan === b.name;
@@ -68,8 +68,8 @@ export default function PlanPicker({ plans, value, onChange, cycle, current }: {
                 {isCurrent && <span className="text-[11px] rounded-full bg-gray-100 dark:bg-gray-700 px-2 py-0.5 text-gray-600 dark:text-gray-300">Current</span>}
               </div>
               <div className="mt-1">
-                <span className="text-2xl font-bold text-gray-900 dark:text-gray-100">{formatINR(priceOf(b, cycle))}</span>
-                <span className="text-sm text-gray-500">{per}</span>
+                <span className="text-2xl font-bold text-gray-900 dark:text-gray-100">{isFreePlan(b) ? 'Free' : formatINR(priceOf(b, cycle))}</span>
+                {!isFreePlan(b) && <span className="text-sm text-gray-500">{per}</span>}
               </div>
               {b.tagline && <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{b.tagline}</p>}
               <ul className="mt-3 space-y-1">

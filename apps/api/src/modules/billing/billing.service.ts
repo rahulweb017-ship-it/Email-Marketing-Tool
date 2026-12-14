@@ -8,7 +8,7 @@ import { createNotification } from '../notifications/notification.service.js';
 import { getCallMinutesUsage, getOrgLimits, getWhatsAppUsage, invalidateLimitsCache } from '../usage/usage.service.js';
 import { upiUri } from '../whatsapp/whatsapp-payment.utils.js';
 import {
-  billingState, daysLeft, nextExpiry, periodEnd, quoteFor, reminderDue, trialEnd, topupPack, topupPeriod, TOPUP_PACKS, type Cycle,
+  billingState, daysLeft, nextExpiry, periodEnd, quoteFor, reminderDue, trialEnd, topupPack, topupPeriod, topupPrice, topupPacksFor, isFreePlan, type Cycle,
 } from './billing.utils.js';
 
 const PLAN_COLUMNS = [
@@ -52,7 +52,21 @@ export async function resolveSelection(input: { bundle_plan_id?: string; plan?: 
 }
 
 /** Columns for an organization starting its 14-day trial of the chosen plan or modules. */
+/** Columns for an organization on the Free plan: no trial, no end date. */
+export function freeColumns(plan: { id: string }, now = new Date()) {
+  return {
+    plan_id: plan.id,
+    addon_plan_ids: [],
+    plan_cycle: 'free',
+    trial_ends_at: null,
+    plan_started_at: now,
+    plan_expires_at: null,
+    plan_reminded_at: null,
+  };
+}
+
 export function trialColumns(sel: Selection, now = new Date()) {
+  if (sel.bundle && isFreePlan(sel.bundle)) return freeColumns(sel.bundle, now);
   return {
     plan_id: sel.bundle?.id ?? null,
     addon_plan_ids: sel.bundle ? [] : sel.modules.map((m) => m.id),
@@ -79,11 +93,32 @@ export async function switchTrial(orgId: string, input: { bundle_plan_id?: strin
   const org = await db('organizations').where('id', orgId).first();
   if (!org || billingState(org) !== 'trial') throw new AppError(400, 'You can only switch plans during the free trial');
   const sel = await resolveSelection(input);
+  if (sel.bundle && isFreePlan(sel.bundle)) return switchToFree(orgId);
   await db('organizations').where('id', orgId).update({
     plan_id: sel.bundle?.id ?? null,
     addon_plan_ids: sel.bundle ? [] : sel.modules.map((m) => m.id),
     updated_at: new Date(),
   });
+  await invalidateLimitsCache(orgId);
+  return getBilling(orgId);
+}
+
+/**
+ * Move to the Free plan straight away (no payment). Allowed from a trial, a paused account or Free
+ * itself; a running paid plan isn't cut short (it moves to Free by itself only if you ask us).
+ */
+export async function switchToFree(orgId: string) {
+  const org = await db('organizations').where('id', orgId).first();
+  if (!org) throw new AppError(404, 'Organization not found');
+  const state = billingState(org);
+  if (state === 'active' || state === 'legacy') {
+    throw new AppError(400, 'Your paid plan is still running. You can move to Free after it ends.');
+  }
+  const free = await db('plans').where({ is_active: true, is_public: true, kind: 'bundle' })
+    .where('price_monthly', 0).where('price_yearly', 0).orderBy('sort_order').first();
+  if (!free) throw new AppError(400, 'The Free plan is not available');
+  await db('organizations').where('id', orgId).update({ ...freeColumns(free), updated_at: new Date() });
+  await db('plan_requests').where({ org_id: orgId, status: 'pending', kind: 'plan' }).update({ status: 'cancelled', updated_at: new Date() });
   await invalidateLimitsCache(orgId);
   return getBilling(orgId);
 }
@@ -160,6 +195,7 @@ export async function getBilling(orgId: string) {
       call_minutes: { used: minutes, limit: limits.max_call_minutes_per_month },
     },
     pending_request: await shapeRequest(pending),
+    topup_packs: topupPacksFor(limits.billing.plan_name),
     pending_topup: await shapeRequest(await db('plan_requests').where({ org_id: orgId, status: 'pending', kind: 'topup' }).first()),
     topups_this_month: (await db('plan_requests').where({ org_id: orgId, kind: 'topup', status: 'approved', topup_period: topupPeriod() })
       .select('topup_key', 'topup_ai_credits', 'topup_call_minutes', 'handled_at')).map((t: any) => ({ ...t, label: topupPack(t.topup_key)?.label || 'Top-up' })),
@@ -171,6 +207,7 @@ export async function getBilling(orgId: string) {
 /** Ask for a plan. A newer request replaces an older unpaid one. */
 export async function createRequest(orgId: string, userId: string, input: { bundle_plan_id?: string; plan?: string; modules?: string[]; cycle: Cycle; note?: string }) {
   const sel = await resolveSelection(input);
+  if (sel.bundle && isFreePlan(sel.bundle)) throw new AppError(400, 'The Free plan needs no payment. Choose "Switch to Free" instead.');
   const amount = quoteFor({ bundle: sel.bundle, modules: sel.modules }, input.cycle);
   const row = await db.transaction(async (trx) => {
     await trx('plan_requests').where({ org_id: orgId, status: 'pending', kind: 'plan' }).update({ status: 'cancelled', updated_at: new Date() });
@@ -186,7 +223,7 @@ export async function createRequest(orgId: string, userId: string, input: { bund
 }
 
 export function listTopupPacks() {
-  return TOPUP_PACKS;
+  return topupPacksFor(null);
 }
 
 /** Ask for a top-up pack (paid by UPI / bank like a plan). A newer one replaces an older unpaid one. */
@@ -195,16 +232,16 @@ export async function createTopupRequest(orgId: string, userId: string, input: {
   if (!pack) throw new AppError(400, 'That top-up is not available');
   const org = await db('organizations').where('id', orgId).first();
   if (!org || billingState(org) === 'paused') throw new AppError(400, 'Choose a plan first; top-ups add to an active plan');
-  if (pack.call_minutes > 0) {
-    const limits = await getOrgLimits(orgId);
-    if (!limits.features?.voice) throw new AppError(400, 'Your plan does not include AI calling');
-  }
+  const limits = await getOrgLimits(orgId);
+  if (pack.call_minutes > 0 && !limits.features?.voice) throw new AppError(400, 'Your plan does not include AI calling');
+  if (pack.ai_credits > 0 && limits.billing.state === 'free') throw new AppError(400, 'Top-ups are for paid plans. Choose a plan to get more AI credits.');
+  const price = topupPrice(pack, limits.billing.plan_name);
   const row = await db.transaction(async (trx) => {
     await trx('plan_requests').where({ org_id: orgId, status: 'pending', kind: 'topup' }).update({ status: 'cancelled', updated_at: new Date() });
     const [r] = await trx('plan_requests').insert({
       org_id: orgId, user_id: userId, kind: 'topup', topup_key: pack.key,
       topup_ai_credits: pack.ai_credits, topup_call_minutes: pack.call_minutes,
-      cycle: null, amount: pack.price, customer_note: input.note || null,
+      cycle: null, amount: price, customer_note: input.note || null,
     }).returning('*');
     return r;
   });

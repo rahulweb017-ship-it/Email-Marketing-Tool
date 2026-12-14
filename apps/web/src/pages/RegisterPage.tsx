@@ -4,7 +4,7 @@ import { motion } from 'framer-motion';
 import { Gift } from 'lucide-react';
 import clsx from 'clsx';
 import { useAuthStore } from '../stores/auth.store';
-import { MODULE_ORDER, billingApi, formatINR, quote, type ModuleKey, type Plan } from '../api/billing';
+import { MODULE_ORDER, billingApi, formatINR, isFreePlan, quote, type ModuleKey, type Plan } from '../api/billing';
 
 const MODULE_LABELS: Record<ModuleKey, string> = { email: 'Email', whatsapp: 'WhatsApp', social: 'Social media', voice: 'AI calling' };
 
@@ -30,6 +30,7 @@ export default function RegisterPage() {
   const choice = custom ? { modules } : { plan: planChoice };
   const toggleModule = (k: ModuleKey) =>
     setModules((m) => MODULE_ORDER.filter((x) => (x === k ? !m.includes(k) : m.includes(x))));
+  const freeChoice = !custom && isFreePlan(bundles.find((b) => b.name === planChoice));
   const afterTrial = plans.length && (!custom || modules.length) ? quote(plans, choice, 'monthly') : 0;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -99,12 +100,12 @@ export default function RegisterPage() {
           </div>
           <div className="rounded-xl border border-brand-100 bg-brand-50/50 p-3">
             <label className="flex items-center gap-1.5 text-sm font-medium text-gray-700 mb-1">
-              <Gift className="h-4 w-4 text-brand-600" /> Your 14-day free trial
+              <Gift className="h-4 w-4 text-brand-600" /> {freeChoice ? 'Your plan' : 'Your 14-day free trial'}
             </label>
             <select value={planChoice} onChange={(e) => setPlanChoice(e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-white text-sm focus:ring-2 focus:ring-brand-500">
               {(bundles.length ? bundles : [{ name: 'starter', display_name: 'Starter' }, { name: 'pro', display_name: 'Pro' }, { name: 'enterprise', display_name: 'Enterprise' }] as Plan[]).map((b) => (
-                <option key={b.name} value={b.name}>{b.display_name}{b.price_monthly ? ` — ${formatINR(b.price_monthly)}/month after the trial` : ''}</option>
+                <option key={b.name} value={b.name}>{b.display_name}{isFreePlan(b) ? ' — free forever, no trial needed' : b.price_monthly ? ` — ${formatINR(b.price_monthly)}/month after the trial` : ''}</option>
               ))}
               <option value="custom">Build your own — pick modules</option>
             </select>
@@ -120,7 +121,7 @@ export default function RegisterPage() {
               </div>
             )}
             <p className="mt-1.5 text-xs text-gray-500">
-              Free for 14 days, no card needed{afterTrial ? `; then ${formatINR(afterTrial)}/month if you continue` : ''}. <Link to="/pricing" className="text-brand-600 hover:underline">Compare plans</Link>
+              {freeChoice ? 'Free forever: 500 contacts and 2,000 emails a month. Upgrade any time.' : <>Free for 14 days, no card needed{afterTrial ? `; then ${formatINR(afterTrial)}/month if you continue` : ''}.</>} <Link to="/pricing" className="text-brand-600 hover:underline">Compare plans</Link>
             </p>
           </div>
           <motion.button
@@ -130,7 +131,7 @@ export default function RegisterPage() {
             whileTap={{ scale: 0.99 }}
             className="w-full py-2.5 bg-gradient-to-r from-brand-600 to-rose-600 text-white rounded-lg hover:from-brand-700 hover:to-rose-700 disabled:opacity-50 font-medium shadow-lg shadow-brand-200"
           >
-            {loading ? 'Creating account...' : 'Start free trial'}
+            {loading ? 'Creating account...' : freeChoice ? 'Create free account' : 'Start free trial'}
           </motion.button>
         </form>
 

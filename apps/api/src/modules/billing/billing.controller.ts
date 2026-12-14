@@ -32,6 +32,10 @@ billingRouter.post('/request', requireRole('admin'), async (req, res, next) => {
   try { res.status(201).json(await billing.createRequest(org(req), req.user!.id, planRequestSchema.parse(req.body))); } catch (err) { next(err); }
 });
 
+billingRouter.post('/free', requireRole('admin'), async (req, res, next) => {
+  try { res.json(await billing.switchToFree(org(req))); } catch (err) { next(err); }
+});
+
 billingRouter.post('/topup', requireRole('admin'), async (req, res, next) => {
   try { res.status(201).json(await billing.createTopupRequest(org(req), req.user!.id, topupRequestSchema.parse(req.body))); } catch (err) { next(err); }
 });

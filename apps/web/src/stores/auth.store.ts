@@ -17,7 +17,7 @@ interface User {
   onboarding_required?: boolean;
   /** From /auth/me: trial / active / paused (legacy = never ends) and the dates */
   billing?: {
-    state: 'trial' | 'active' | 'paused' | 'legacy';
+    state: 'trial' | 'active' | 'paused' | 'legacy' | 'free';
     cycle: string | null;
     plan_display_name: string | null;
     addon_names: string[];

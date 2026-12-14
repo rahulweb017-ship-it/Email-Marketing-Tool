@@ -204,6 +204,7 @@ function Footer() {
             ))}
             <li><Link to="/features" className="text-slate-600 hover:text-brand-700">All features</Link></li>
             <li><Link to="/pricing" className="text-slate-600 hover:text-brand-700">Pricing</Link></li>
+            <li><Link to="/compare" className="text-slate-600 hover:text-brand-700">Compare with other tools</Link></li>
           </ul>
         </div>
         <div>

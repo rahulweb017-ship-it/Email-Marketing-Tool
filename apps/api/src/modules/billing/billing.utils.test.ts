@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyTopups, billingState, daysLeft, mergePlanLimits, nextExpiry, quoteFor, reminderDue, topupPack, topupPeriod } from './billing.utils.js';
+import { applyTopups, billingState, daysLeft, isFreePlan, mergePlanLimits, nextExpiry, quoteFor, reminderDue, topupPack, topupPacksFor, topupPeriod, topupPrice } from './billing.utils.js';
 
 const now = new Date('2026-12-10T10:00:00Z');
 
@@ -112,5 +112,32 @@ describe('top-ups', () => {
   it('knows the packs', () => {
     expect(topupPack('calls_500')).toMatchObject({ call_minutes: 500, price: 3000 });
     expect(topupPack('nope')).toBeNull();
+  });
+});
+
+describe('Free plan and per-plan pack prices', () => {
+  it('an org on Free is in the free state and never ends', () => {
+    expect(billingState({ plan_cycle: 'free', plan_expires_at: null, trial_ends_at: null })).toBe('free');
+    expect(billingState({ plan_cycle: 'free', plan_expires_at: '2000-01-01', trial_ends_at: null })).toBe('free');
+  });
+
+  it('Free plan limits apply as normal (no trial caps, not zeroed)', () => {
+    const out = mergePlanLimits([{ max_contacts: 500, max_emails_per_month: 2000, features: { email: true, whatsapp: false } }], {}, 'free');
+    expect(out).toMatchObject({ max_contacts: 500, max_emails_per_month: 2000 });
+    expect(out.features).toMatchObject({ email: true, whatsapp: false });
+  });
+
+  it('knows a ₹0 plan', () => {
+    expect(isFreePlan({ price_monthly: '0.00', price_yearly: 0 })).toBe(true);
+    expect(isFreePlan({ price_monthly: 1999, price_yearly: 19990 })).toBe(false);
+  });
+
+  it('calling minutes cost more on Starter', () => {
+    const pack = topupPack('calls_100')!;
+    expect(topupPrice(pack, 'starter')).toBe(700);
+    expect(topupPrice(pack, 'pro')).toBe(600);
+    expect(topupPrice(pack, null)).toBe(600);
+    expect(topupPrice(topupPack('ai_1000')!, 'starter')).toBe(299);
+    expect(topupPacksFor('starter').find((p) => p.key === 'calls_500')).toEqual({ key: 'calls_500', label: '500 AI calling minutes', ai_credits: 0, call_minutes: 500, price: 3500 });
   });
 });

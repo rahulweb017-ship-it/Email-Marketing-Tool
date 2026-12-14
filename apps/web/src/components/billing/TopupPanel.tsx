@@ -14,9 +14,13 @@ export default function TopupPanel({ billing, canBuy, onRequested }: {
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
 
-  useEffect(() => { billingApi.topups().then(setPacks).catch(() => setPacks([])); }, []);
+  useEffect(() => {
+    if (billing.topup_packs?.length) setPacks(billing.topup_packs);
+    else billingApi.topups().then(setPacks).catch(() => setPacks([]));
+  }, [billing.topup_packs]);
 
   const hasCalling = !!billing.modules?.voice?.in_plan;
+  if (billing.state === 'free') return null;
   const shown = packs.filter((p) => p.call_minutes === 0 || hasCalling);
   if (!shown.length) return null;
 

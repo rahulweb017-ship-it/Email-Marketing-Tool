@@ -1,7 +1,7 @@
 import api from './client';
 
 export type Cycle = 'monthly' | 'yearly';
-export type BillingState = 'trial' | 'active' | 'paused' | 'legacy';
+export type BillingState = 'trial' | 'active' | 'paused' | 'legacy' | 'free';
 export type ModuleKey = 'email' | 'whatsapp' | 'social' | 'voice';
 
 export interface Plan {
@@ -80,6 +80,7 @@ export interface BillingInfo {
   usage: Record<'contacts' | 'users' | 'emails' | 'whatsapp' | 'ai_credits' | 'call_minutes', Meter>;
   pending_request: PlanRequest | null;
   pending_topup: PlanRequest | null;
+  topup_packs: TopupPack[];
   topups_this_month: { topup_key: string; label: string; topup_ai_credits: number; topup_call_minutes: number; handled_at: string }[];
   recent_requests: PlanRequest[];
   payment_configured: boolean;
@@ -133,7 +134,12 @@ export const STATE_LABELS: Record<BillingState, string> = {
   active: 'Active',
   paused: 'Paused',
   legacy: 'Active',
+  free: 'Free plan',
 };
+
+/** The ₹0 plan: switched to straight away, never paid for. */
+export const isFreePlan = (p: Pick<Plan, 'price_monthly' | 'price_yearly'> | null | undefined) =>
+  !!p && Number(p.price_monthly) === 0 && Number(p.price_yearly) === 0;
 
 export const billingApi = {
   plans: () => api.get<{ data: Plan[] }>('/billing/plans').then((r) => r.data.data),
@@ -144,6 +150,7 @@ export const billingApi = {
   markPaid: (id: string, payment_ref: string) =>
     api.post<PlanRequest>(`/billing/request/${id}/paid`, { payment_ref }).then((r) => r.data),
   cancel: (id: string) => api.post(`/billing/request/${id}/cancel`),
+  switchFree: () => api.post<BillingInfo>('/billing/free').then((r) => r.data),
   topups: () => api.get<{ data: TopupPack[] }>('/billing/topups').then((r) => r.data.data),
   requestTopup: (pack: string, note?: string) =>
     api.post<PlanRequest>('/billing/topup', { pack, note: note || undefined }).then((r) => r.data),

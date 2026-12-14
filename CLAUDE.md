@@ -105,10 +105,12 @@ Plans in INR. `plans.kind` is `bundle` (Starter / Pro / Enterprise), `module` (`
   - `active`: `plan_expires_at` is in the future
   - `paused`: the trial or the paid period has ended
   - `legacy`: `plan_cycle` is null, so the plan never ends
+  - `free`: `plan_cycle='free'`, the ₹0 Free plan (migration 038), which never ends
 - **When paused.** Every limit is 0 and every feature is off, so workers and webhooks stop by themselves. `checkTenantStatus` returns 402 `{ details.code: 'plan_expired' }` except for `/auth`, `/billing`, `/notifications` and `GET /organization` (`allowedWhenPaused`). The web client then sends the user to `/billing`. Nothing is deleted.
-- **Sign-up.** Sign-up takes `plan` or `modules` and starts a 14-day trial (`signupTrial`, default Pro). Orgs that existed before launch pricing are `legacy`.
+- **Sign-up.** Sign-up takes `plan` or `modules` and starts a 14-day trial (`signupTrial`, default Pro); picking a ₹0 plan (`isFreePlan`) puts the org straight on Free (`freeColumns`), with no trial. Orgs that existed before launch pricing are `legacy`.
+- **Free plan.** A trial or paused org can move to it with `POST /billing/free` (`switchToFree`). An active paid or legacy plan can't be cut short this way. Free orgs can't buy AI-credit top-ups.
 - **Manual payment.** The admin sends `POST /billing/request` (amount quoted on the server; one pending request per org), pays by UPI or bank, then calls `/request/:id/paid` with the transaction ID. A super-admin approves in `/super-admin/plan-requests`. That sets the plans and cycle, and sets `plan_expires_at` with `nextExpiry`: an active plan extends from its current end. UPI and bank details come from env `BILLING_UPI_ID`, `BILLING_PAYEE_NAME`, `BILLING_BANK_DETAILS` (`\n` for new lines) and `BILLING_CONTACT_EMAIL`.
-- **Top-up packs.** `TOPUP_PACKS` in `billing.utils.ts` (AI credits, AI calling minutes). They use the same request/approve flow as plans: `plan_requests.kind='topup'` (`POST /billing/topup`), with one pending plan and one pending top-up allowed per org. Approval sets `topup_period` (the YYYY-MM in India time), and `getOrgLimits` adds that month's approved packs with `applyTopups`.
+- **Top-up packs.** `TOPUP_PACKS` in `billing.utils.ts` (AI credits, AI calling minutes). They use the same request/approve flow as plans: `plan_requests.kind='topup'` (`POST /billing/topup`), with one pending plan and one pending top-up allowed per org. Calling-minute packs cost more on Starter (`price_starter`, `topupPrice`). Approval sets `topup_period` (the YYYY-MM in India time), and `getOrgLimits` adds that month's approved packs with `applyTopups`.
 - **`billing-tick` job.** It runs hourly on the `billing` queue and sends reminders 3 days and 1 day before the end (tracked by `plan_reminded_at`), plus an "ended" notice. Nothing renews automatically.
 
 ### Frontend

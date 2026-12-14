@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import clsx from 'clsx';
 import { AlertTriangle, CalendarClock, CheckCircle2, Gift, Loader2 } from 'lucide-react';
 import {
-  billingApi, formatINR, quote, requestKindLabel, STATE_LABELS,
+  billingApi, formatINR, isFreePlan, quote, requestKindLabel, STATE_LABELS,
   type BillingInfo, type Cycle, type ModuleKey, type Plan, type Selection,
 } from '../../api/billing';
 import { useAuthStore } from '../../stores/auth.store';
@@ -59,8 +59,11 @@ export default function BillingPanel({ paused = false }: { paused?: boolean }) {
 
   const current = currentSelection(billing);
   const planName = billing.plans.map((p) => p.display_name).join(' + ') || user?.plan_display_name || 'No plan';
-  const showPicker = isAdmin && !billing.pending_request && (picking || paused || billing.state === 'trial');
+  const showPicker = isAdmin && !billing.pending_request && (picking || paused || billing.state === 'trial' || billing.state === 'free');
   const amount = selection ? quote(plans, selection, cycle) : 0;
+  const freeChosen = !!selection && 'plan' in selection && isFreePlan(plans.find((p) => p.kind === 'bundle' && p.name === selection.plan));
+  const onFree = billing.state === 'free';
+  const canGoFree = freeChosen && !onFree && (billing.state === 'trial' || billing.state === 'paused');
   const validSelection = !!selection && ('plan' in selection || selection.modules.length > 0) && amount > 0;
 
   const request = async () => {
@@ -85,6 +88,17 @@ export default function BillingPanel({ paused = false }: { paused?: boolean }) {
     finally { setBusy(''); }
   };
 
+  const goFree = async () => {
+    setBusy('request'); setError(''); setMessage('');
+    try {
+      setBilling(await billingApi.switchFree());
+      setMessage('Done. You are on the Free plan. Upgrade any time.');
+      setPicking(false);
+      await loadUser();
+    } catch (err) { setError(errMsg(err, 'Could not switch to Free')); }
+    finally { setBusy(''); }
+  };
+
   const refresh = async () => { await load(); await loadUser(); };
 
   return (
@@ -105,6 +119,7 @@ export default function BillingPanel({ paused = false }: { paused?: boolean }) {
               {billing.state === 'trial' && <>Free trial: <b>{billing.days_left} day{billing.days_left === 1 ? '' : 's'} left</b> (until {fmtDate(billing.period_end)}). Pick a plan and pay before then to keep going without a break.</>}
               {billing.state === 'active' && <>Paid until <b>{fmtDate(billing.period_end)}</b>{billing.days_left !== null && billing.days_left <= 7 ? <> — {billing.days_left} day{billing.days_left === 1 ? '' : 's'} left. Renew to keep going.</> : '.'}</>}
               {billing.state === 'legacy' && <>Your plan has no end date.</>}
+              {billing.state === 'free' && <>Free forever: 500 contacts and 2,000 emails a month. Upgrade for WhatsApp, AI calling and higher limits.</>}
               {billing.state === 'paused' && <>{billing.cycle === 'trial' ? 'Your free trial ended' : 'Your plan ended'} on {fmtDate(billing.period_end)}. The account is paused — nothing was deleted. Choose a plan and pay to continue.</>}
             </p>
             {billing.state === 'trial' && (
@@ -115,7 +130,7 @@ export default function BillingPanel({ paused = false }: { paused?: boolean }) {
         {isAdmin && !showPicker && !billing.pending_request && (
           <button onClick={() => setPicking(true)}
             className="rounded-lg bg-primary-600 px-4 py-2 text-sm text-white hover:bg-primary-700">
-            {billing.state === 'active' ? 'Renew or change plan' : 'Choose a plan'}
+            {billing.state === 'active' ? 'Renew or change plan' : billing.state === 'free' ? 'Upgrade' : 'Choose a plan'}
           </button>
         )}
       </div>
@@ -141,17 +156,24 @@ export default function BillingPanel({ paused = false }: { paused?: boolean }) {
               <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000}
                 className="w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm" />
             </label>
-            {billing.state === 'trial' && validSelection && !sameSelection(selection, current) && (
+            {billing.state === 'trial' && validSelection && !freeChosen && !sameSelection(selection, current) && (
               <button onClick={tryInstead} disabled={!!busy}
                 className="rounded-lg border border-gray-300 dark:border-gray-600 px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-50">
                 {busy === 'trial' ? 'Switching…' : 'Try this free instead'}
               </button>
             )}
+            {freeChosen ? (
+              <button onClick={goFree} disabled={!!busy || !canGoFree}
+                className="rounded-lg bg-primary-600 px-5 py-2 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-50">
+                {busy === 'request' ? 'Switching…' : onFree ? 'You are on Free' : canGoFree ? 'Switch to Free' : 'Free is available after your paid plan ends'}
+              </button>
+            ) : (
             <button onClick={request} disabled={!!busy || !validSelection}
               className="rounded-lg bg-primary-600 px-5 py-2 text-sm font-medium text-white hover:bg-primary-700 disabled:opacity-50">
               {busy === 'request' ? 'Sending…' : validSelection ? `Continue to pay ${formatINR(amount)}` : 'Pick a plan or module'}
             </button>
-            {picking && !paused && billing.state !== 'trial' && (
+            )}
+            {picking && !paused && billing.state !== 'trial' && billing.state !== 'free' && (
               <button onClick={() => setPicking(false)} className="text-sm text-gray-500 hover:text-gray-700">Close</button>
             )}
           </div>

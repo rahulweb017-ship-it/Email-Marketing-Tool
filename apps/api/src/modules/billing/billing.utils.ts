@@ -24,7 +24,7 @@ export const DEFAULT_LIMITS: Limits = {
   max_call_minutes_per_month: 0, max_concurrent_calls: 0, max_voice_numbers: 0,
 };
 
-export type BillingState = 'trial' | 'active' | 'paused' | 'legacy';
+export type BillingState = 'trial' | 'active' | 'paused' | 'legacy' | 'free';
 
 export interface OrgBilling {
   plan_cycle: string | null;
@@ -34,9 +34,10 @@ export interface OrgBilling {
 
 /**
  * trial: in the 14 days. active: paid and not ended. paused: trial or paid period over.
- * legacy: a plan given by hand with no end date (never paused).
+ * legacy: a plan given by hand with no end date (never paused). free: on the Free plan (never ends).
  */
 export function billingState(org: OrgBilling, now = new Date()): BillingState {
+  if (org.plan_cycle === 'free') return 'free';
   if (org.plan_cycle === 'trial') {
     return org.trial_ends_at && new Date(org.trial_ends_at) > now ? 'trial' : 'paused';
   }
@@ -158,17 +159,33 @@ export function reminderDue(end: Date | null, remindedAt: Date | string | null |
 // Top-up packs: extra AI credits / AI calling minutes for the current month, paid like plans.
 // ---------------------------------------------------------------------------------------------
 
-export interface TopupPack { key: string; label: string; ai_credits: number; call_minutes: number; price: number }
+export interface TopupPack { key: string; label: string; ai_credits: number; call_minutes: number; price: number; price_starter?: number }
 
 export const TOPUP_PACKS: TopupPack[] = [
   { key: 'ai_1000', label: '1,000 AI credits', ai_credits: 1000, call_minutes: 0, price: 299 },
   { key: 'ai_5000', label: '5,000 AI credits', ai_credits: 5000, call_minutes: 0, price: 999 },
-  { key: 'calls_100', label: '100 AI calling minutes', ai_credits: 0, call_minutes: 100, price: 700 },
-  { key: 'calls_500', label: '500 AI calling minutes', ai_credits: 0, call_minutes: 500, price: 3000 },
+  // Calling minutes cost more on Starter (₹7 a minute) than on Pro / Enterprise / the AI calling module (₹6)
+  { key: 'calls_100', label: '100 AI calling minutes', ai_credits: 0, call_minutes: 100, price: 600, price_starter: 700 },
+  { key: 'calls_500', label: '500 AI calling minutes', ai_credits: 0, call_minutes: 500, price: 3000, price_starter: 3500 },
 ];
 
 export function topupPack(key: string): TopupPack | null {
   return TOPUP_PACKS.find((p) => p.key === key) ?? null;
+}
+
+/** What a pack costs an org whose bundle is `bundleName` (null for module plans). */
+export function topupPrice(pack: TopupPack, bundleName: string | null | undefined): number {
+  return bundleName === 'starter' && pack.price_starter ? pack.price_starter : pack.price;
+}
+
+/** The packs with the price this org pays. */
+export function topupPacksFor(bundleName: string | null | undefined) {
+  return TOPUP_PACKS.map(({ price_starter: _s, ...p }) => ({ ...p, price: topupPrice({ ...p, price_starter: _s }, bundleName) }));
+}
+
+/** A ₹0 plan (Free) is switched to straight away, never paid for. */
+export function isFreePlan(p: { price_monthly: number | string; price_yearly: number | string } | null | undefined): boolean {
+  return !!p && Number(p.price_monthly) === 0 && Number(p.price_yearly) === 0;
 }
 
 /** "YYYY-MM" in India time: the month a top-up approved at `now` counts towards. */

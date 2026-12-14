@@ -58,6 +58,7 @@ import VoiceNumbersPage from './pages/voice/VoiceNumbersPage';
 import EnquiriesPage from './pages/super-admin/EnquiriesPage';
 import HomePage from './pages/site/HomePage';
 import AboutPage from './pages/site/AboutPage';
+import ComparePage from './pages/site/ComparePage';
 import LegalPage from './pages/site/LegalPage';
 import FeaturesPage from './pages/site/FeaturesPage';
 import FeatureDetailPage from './pages/site/FeatureDetailPage';
@@ -143,6 +144,7 @@ export default function App() {
     <Routes>
       <Route path="/" element={<HomeRoute />} />
       <Route path="/about" element={<AboutPage />} />
+      <Route path="/compare" element={<ComparePage />} />
           <Route path="/legal/:slug" element={<LegalPage />} />
       <Route path="/features" element={<FeaturesPage />} />
       <Route path="/pricing" element={<PricingPage />} />

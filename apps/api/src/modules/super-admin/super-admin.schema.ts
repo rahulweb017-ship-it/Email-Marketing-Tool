@@ -14,7 +14,7 @@ export const updateTenantSchema = z.object({
   /** Module plans on top of (or instead of) the base plan ("Build your own") */
   addon_plan_ids: z.array(z.string().uuid()).max(10).optional(),
   /** null = a hand-assigned plan that never ends */
-  plan_cycle: z.enum(['trial', 'monthly', 'yearly']).nullable().optional(),
+  plan_cycle: z.enum(['trial', 'monthly', 'yearly', 'free']).nullable().optional(),
   plan_expires_at: z.coerce.date().nullable().optional(),
   trial_ends_at: z.coerce.date().nullable().optional(),
   billing_email: z.string().email().optional(),
