@@ -99,4 +99,8 @@ export const env = {
   MAIL_SPF_INCLUDE: process.env.MAIL_SPF_INCLUDE || '',
   // The mail server's name (shown to customers; matches its reverse DNS)
   MAIL_HOSTNAME: process.env.MAIL_HOSTNAME || '',
+  // Mailbox on our own mail server that spam-complaint reports (feedback loops: Microsoft JMRP,
+  // Yahoo, etc.) are sent to, e.g. fbl@<MAIL_HOSTNAME>. Read every 15 minutes when set.
+  FBL_IMAP_USER: process.env.FBL_IMAP_USER || '',
+  FBL_IMAP_PASSWORD: process.env.FBL_IMAP_PASSWORD || '',
 } as const;

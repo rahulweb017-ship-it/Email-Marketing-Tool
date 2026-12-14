@@ -4,9 +4,10 @@ import { motion } from 'framer-motion';
 import { useAuthStore } from '../stores/auth.store';
 import {
   LayoutDashboard, Building2, CreditCard, ClipboardList,
-  LogOut, Shield, Inbox, Receipt,
+  LogOut, Shield, Inbox, Receipt, ShieldAlert,
 } from 'lucide-react';
 import { planRequestsAdminApi } from '../api/billing';
+import { senderHealthApi } from '../api/senderHealth';
 import clsx from 'clsx';
 import ToastContainer from './ui/Toast';
 import ImpersonationBanner from './ImpersonationBanner';
@@ -16,6 +17,7 @@ const navItems = [
   { path: '/super-admin/tenants', label: 'Tenants', icon: Building2, hint: 'Customer companies and status' },
   { path: '/super-admin/plans', label: 'Plans', icon: CreditCard, hint: 'Pricing, limits and features' },
   { path: '/super-admin/plan-requests', label: 'Plan requests', icon: Receipt, hint: 'Payments to check and approve' },
+  { path: '/super-admin/sender-health', label: 'Sender health', icon: ShieldAlert, hint: 'Bounces, spam complaints, paused senders' },
   { path: '/super-admin/enquiries', label: 'Enquiries', icon: Inbox, hint: 'Demo requests from the website' },
   { path: '/super-admin/audit-logs', label: 'Audit Logs', icon: ClipboardList, hint: 'Who changed what, and when' },
 ];
@@ -24,11 +26,15 @@ export default function SuperAdminLayout({ children }: { children: React.ReactNo
   const location = useLocation();
   const { user, logout } = useAuthStore();
   const [pendingRequests, setPendingRequests] = useState(0);
+  const [senderAlerts, setSenderAlerts] = useState(0);
 
   // Plan requests waiting for a super admin (refreshed every minute and on page change)
   useEffect(() => {
     let alive = true;
-    const load = () => planRequestsAdminApi.list('pending').then((r) => { if (alive) setPendingRequests(r.pending); }).catch(() => {});
+    const load = () => {
+      planRequestsAdminApi.list('pending').then((r) => { if (alive) setPendingRequests(r.pending); }).catch(() => {});
+      senderHealthApi.count().then((n) => { if (alive) setSenderAlerts(n); }).catch(() => {});
+    };
     load();
     const t = setInterval(load, 60_000);
     return () => { alive = false; clearInterval(t); };
@@ -76,6 +82,9 @@ export default function SuperAdminLayout({ children }: { children: React.ReactNo
                 <span className="relative min-w-0">
                   <span className={clsx('flex items-center gap-1.5 leading-5', isActive && 'font-semibold')}>
                     {item.label}
+                    {item.path === '/super-admin/sender-health' && senderAlerts > 0 && (
+                      <span className="rounded-full bg-red-500 px-1.5 text-[11px] font-semibold leading-4 text-white">{senderAlerts}</span>
+                    )}
                     {item.path === '/super-admin/plan-requests' && pendingRequests > 0 && (
                       <span className="rounded-full bg-red-500 px-1.5 text-[11px] font-semibold leading-4 text-white">{pendingRequests}</span>
                     )}

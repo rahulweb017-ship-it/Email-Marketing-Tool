@@ -16,6 +16,7 @@ import { createLeadQualifyWorker } from './workers/lead-qualify.worker.js';
 import { createBillingWorker } from './workers/billing.worker.js';
 import { createSendingDomainsWorker } from './workers/sending-domains.worker.js';
 import { createBouncesWorker } from './workers/bounces.worker.js';
+import { createSenderHealthWorker } from './workers/sender-health.worker.js';
 import { createWhatsAppAiWorker, createWhatsAppCampaignWorker, createWhatsAppInboundWorker, createWhatsAppStoreWorker } from './workers/whatsapp.worker.js';
 import { createVoiceCampaignWorker, createVoiceDialWorker, createVoiceEventsWorker, createVoicePostCallWorker } from './workers/voice.worker.js';
 
@@ -58,6 +59,7 @@ const workers = [
   createBillingWorker(),
   createSendingDomainsWorker(),
   createBouncesWorker(),
+  createSenderHealthWorker(),
   createVoiceCampaignWorker(),
   createVoiceDialWorker(),
   createVoiceEventsWorker(),
@@ -140,6 +142,11 @@ async function setupRepeatableJobs() {
   // Reads bounce notices from the mailboxes of accounts that send through our own mail server
   await queues.bounces.upsertJobScheduler('read-bounces', {
     every: 5 * 60_000,
+  }, { data: {}, opts: { removeOnComplete: true, removeOnFail: 100 } });
+
+  // Bounce / spam-complaint / block rates per account: alerts super admins, pauses the worst
+  await queues.senderHealth.upsertJobScheduler('sender-health-check', {
+    every: 15 * 60_000,
   }, { data: {}, opts: { removeOnComplete: true, removeOnFail: 100 } });
 
   await queues.leadQualify.upsertJobScheduler('lead-follow-up', {

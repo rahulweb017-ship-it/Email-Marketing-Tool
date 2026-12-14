@@ -30,6 +30,7 @@ export const voicePostCallQueue = new Queue('voice-post-call', defaultOpts);
 export const billingQueue = new Queue('billing', defaultOpts);
 export const sendingDomainsQueue = new Queue('sending-domains', defaultOpts);
 export const bouncesQueue = new Queue('bounces', defaultOpts);
+export const senderHealthQueue = new Queue('sender-health', defaultOpts);
 
 export const queues = {
   emailSend: emailSendQueue,
@@ -59,4 +60,5 @@ export const queues = {
   billing: billingQueue,
   sendingDomains: sendingDomainsQueue,
   bounces: bouncesQueue,
+  senderHealth: senderHealthQueue,
 };

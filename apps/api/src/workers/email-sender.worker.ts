@@ -7,6 +7,7 @@ import { getSendingConfig, createProviderFromConfig } from '../modules/sending/s
 import { env } from '../config/env.js';
 import { generateUnsubscribeToken } from '../shared/utils/hmac.js';
 import { checkEmailLimit, incrementEmailCounter } from '../modules/usage/usage.service.js';
+import { holdOf } from '../modules/sending/sender-health.service.js';
 import { providerOf, dailyCap, rampFinished, istDay, delayUntilNextDay } from '../modules/sending/ramp.utils.js';
 
 interface SendBatchJob {
@@ -49,10 +50,18 @@ export async function sendBatch(job: Job<SendBatchJob>) {
   };
 
   // Check org is still active
-  const org = await db('organizations').where('id', org_id).select('status', 'settings').first();
+  const org = await db('organizations').where('id', org_id).select('status', 'settings', 'email_hold').first();
   if (!org || org.status !== 'active') {
     console.log(`Org ${org_id} suspended, stopping campaign ${campaign_id}`);
     await stopCampaign('Organization suspended');
+    return;
+  }
+
+  // Email paused by the sender health check or a super admin (too many bounces / complaints)
+  const hold = holdOf(org);
+  if (hold) {
+    console.log(`Org ${org_id} email paused, stopping campaign ${campaign_id}`);
+    await stopCampaign(`Email sending is paused for your account: ${hold.reason}`);
     return;
   }
 
@@ -155,7 +164,8 @@ export async function sendBatch(job: Job<SendBatchJob>) {
         html: processedHtml,
         reply_to: campaign.reply_to || undefined,
         // Lets a bounce notice that comes back to the sender's mailbox be matched to this email
-        headers: { ...headers, 'X-Trace-Id': trace.trace_id },
+        // Feedback-ID: Google Postmaster Tools reports spam rates per value (campaign : account : type : us)
+        headers: { ...headers, 'X-Trace-Id': trace.trace_id, 'Feedback-ID': `${campaign_id}:${org_id}:${isAutomation ? 'auto' : 'bulk'}:rabbitgrowth` },
       };
 
       // 4. Send

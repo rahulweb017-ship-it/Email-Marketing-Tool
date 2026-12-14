@@ -1,3 +1,4 @@
+import { checkCampaignAudience } from '../sending/sender-health.service.js';
 import { v4 as uuidv4 } from 'uuid';
 import { db } from '../../config/database.js';
 import { AppError } from '../../shared/middleware/error-handler.js';
@@ -215,6 +216,7 @@ export async function sendAbTest(orgId: string, groupId: string) {
   const lists = await db('campaign_lists')
     .where('campaign_id', (variants[0] as { id: string }).id);
   if (lists.length === 0) throw new AppError(400, 'A/B test must have at least one mailing list');
+  await checkCampaignAudience(orgId, lists.map((l: { list_id: string }) => l.list_id));
 
   // Distribute test_percentage evenly across variants (shown on each variant; the processor
   // decides who gets which version with abBucket)

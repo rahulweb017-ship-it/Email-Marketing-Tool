@@ -14,6 +14,7 @@ import {
   updateUserStatusSchema,
 } from './super-admin.schema.js';
 import { parsePagination, paginatedResponse } from '../../shared/utils/pagination.js';
+import * as senderHealth from '../sending/sender-health.service.js';
 
 export const superAdminRouter = Router();
 
@@ -31,6 +32,57 @@ superAdminRouter.get('/dashboard', async (req: Request, res: Response, next: Nex
   } catch (err) {
     next(err);
   }
+});
+
+// ============================================================
+// SENDER HEALTH (bounce / complaint / block rates, paused accounts, new-account review)
+// ============================================================
+superAdminRouter.get('/sender-health', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const status = typeof req.query.status === 'string' ? req.query.status : 'open';
+    const [accounts, alerts, open] = await Promise.all([
+      senderHealth.healthOverview(),
+      senderHealth.listAlerts(status || undefined),
+      senderHealth.openAlertCount(),
+    ]);
+    res.json({ accounts, alerts, open });
+  } catch (err) { next(err); }
+});
+
+superAdminRouter.get('/sender-health/count', async (_req: Request, res: Response, next: NextFunction) => {
+  try { res.json({ open: await senderHealth.openAlertCount() }); } catch (err) { next(err); }
+});
+
+superAdminRouter.post('/sender-health/alerts/:id/dismiss', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    await senderHealth.closeAlert(String(req.params.id), req.user!.id);
+    res.json({ ok: true });
+  } catch (err) { next(err); }
+});
+
+superAdminRouter.post('/sender-health/:orgId/pause', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const reason = String(req.body?.reason || '').trim().slice(0, 300) || 'Paused by our team';
+    await senderHealth.holdOrg(String(req.params.orgId), reason, req.user!.id);
+    await superAdminService.logAudit(req.user!.id, 'tenant.email_paused', String(req.params.orgId), { reason }, req.ip);
+    res.json({ ok: true });
+  } catch (err) { next(err); }
+});
+
+superAdminRouter.post('/sender-health/:orgId/resume', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    await senderHealth.releaseOrg(String(req.params.orgId), req.user!.id);
+    await superAdminService.logAudit(req.user!.id, 'tenant.email_resumed', String(req.params.orgId), {}, req.ip);
+    res.json({ ok: true });
+  } catch (err) { next(err); }
+});
+
+superAdminRouter.post('/sender-health/:orgId/trust', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    await senderHealth.trustOrg(String(req.params.orgId), req.user!.id);
+    await superAdminService.logAudit(req.user!.id, 'tenant.email_trusted', String(req.params.orgId), {}, req.ip);
+    res.json({ ok: true });
+  } catch (err) { next(err); }
 });
 
 // ============================================================

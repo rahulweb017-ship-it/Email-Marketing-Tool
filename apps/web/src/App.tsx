@@ -66,6 +66,7 @@ import EnquiryPage from './pages/site/EnquiryPage';
 import PricingPage from './pages/site/PricingPage';
 import BillingPage from './pages/BillingPage';
 import PlanRequestsPage from './pages/super-admin/PlanRequestsPage';
+import SenderHealthPage from './pages/super-admin/SenderHealthPage';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading, user, isImpersonating } = useAuthStore();
@@ -192,6 +193,11 @@ export default function App() {
       <Route path="/super-admin/plan-requests" element={
         <SuperAdminRoute>
           <SuperAdminLayout><PlanRequestsPage /></SuperAdminLayout>
+        </SuperAdminRoute>
+      } />
+      <Route path="/super-admin/sender-health" element={
+        <SuperAdminRoute>
+          <SuperAdminLayout><SenderHealthPage /></SuperAdminLayout>
         </SuperAdminRoute>
       } />
       <Route path="/super-admin/enquiries" element={

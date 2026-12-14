@@ -1,3 +1,4 @@
+import { checkCampaignAudience } from '../sending/sender-health.service.js';
 import { v4 as uuidv4 } from 'uuid';
 import { db } from '../../config/database.js';
 import { fromDomain as domainOf } from '../sending-domains/sending-domains.utils.js';
@@ -218,6 +219,8 @@ export async function validateCampaignReadyToSend(campaign: Record<string, unkno
   if (!recipientCount || Number(recipientCount.count) === 0) {
     throw new AppError(400, 'No active recipients found in the selected mailing lists. Add contacts to your lists first (people who have not confirmed a double opt-in email are not counted).');
   }
+  // Paused accounts, new accounts' big sends, lists that look bought
+  await checkCampaignAudience(orgId, listIds, Number(recipientCount.count));
 
   // 6. Validate provider exists and From domain matches
   const { provider, config } = await resolveSendingProvider(orgId, campaign.sending_config_id as string | null);

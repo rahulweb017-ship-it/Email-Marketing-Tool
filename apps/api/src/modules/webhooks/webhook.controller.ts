@@ -3,7 +3,7 @@ import type { Request, Response } from 'express';
 import { v4 as uuidv4 } from 'uuid';
 import { db } from '../../config/database.js';
 import { isAmazonSnsUrl, verifySnsMessage, type SnsMessage } from './sns.utils.js';
-import { markTraceBounced } from '../sending/bounces.service.js';
+import { markTraceBounced, markTraceComplaint } from '../sending/bounces.service.js';
 
 export const webhookRouter = Router();
 
@@ -38,32 +38,7 @@ async function logEvent(orgId: string, provider: string, eventType: string, payl
 
 const markBounced = markTraceBounced;
 
-/** A spam complaint: the address goes on the account's block list so it's never emailed again. */
-async function markComplaint(trace: TraceRow, reason: string) {
-  await db('mailing_traces').where('id', trace.id).update({
-    trace_status: 'error',
-    failure_type: 'complaint',
-    failure_reason: reason,
-  });
-  if (trace.campaign_id && trace.trace_status !== 'error') {
-    await db('campaigns').where('id', trace.campaign_id).update({
-      stat_bounced: db.raw('stat_bounced + 1'), updated_at: new Date(),
-    });
-  }
-  if (trace.email) {
-    await db('email_blacklist').insert({
-      id: uuidv4(),
-      org_id: trace.org_id,
-      email: trace.email,
-      email_normalized: trace.email.toLowerCase(),
-      is_active: true,
-      reason,
-    }).onConflict(['org_id', 'email_normalized']).ignore();
-    if (trace.contact_id) {
-      await db('contacts').where({ id: trace.contact_id, org_id: trace.org_id }).update({ is_blacklisted: true });
-    }
-  }
-}
+const markComplaint = markTraceComplaint;
 
 /**
  * POST /webhooks/sendgrid

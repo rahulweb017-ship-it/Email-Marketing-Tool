@@ -5,7 +5,8 @@ import { redis } from '../config/redis.js';
 import { env } from '../config/env.js';
 import { decrypt } from '../modules/sending/secret.js';
 import { parseDsn, looksLikeBounce } from '../modules/sending/dsn.utils.js';
-import { applyBounce } from '../modules/sending/bounces.service.js';
+import { applyBounce, applyComplaint } from '../modules/sending/bounces.service.js';
+import { parseArf, isSpamComplaint } from '../modules/sending/arf.utils.js';
 
 /**
  * Bounce capture for accounts that send through our own mail server (Maddy) as a plain SMTP
@@ -18,6 +19,7 @@ const PER_RUN = 400;              // messages read per mailbox per run (a backlo
 const BACKLOG_DAYS = 45;          // on the first run, how far back to look
 const MAX_BYTES = 256 * 1024;     // enough for the notice and the returned headers
 
+/** orgIds empty = the platform's feedback-loop mailbox, where any account's emails may be reported. */
 export interface Mailbox { username: string; password: string; orgIds: string[] }
 
 /** Our own server's names: SMTP configs pointing here are mailboxes we can read. */
@@ -46,7 +48,7 @@ export async function ourMailboxes(): Promise<Mailbox[]> {
 
 /** With dryRun nothing is changed: bounces are only parsed and counted by kind, and progress isn't saved. */
 export async function processMailbox(box: Mailbox, opts: { dryRun?: boolean } = {}): Promise<Record<string, number>> {
-  const tally: Record<string, number> = { read: 0, suppressed: 0, counted: 0, blocked: 0, ignored: 0 };
+  const tally: Record<string, number> = { read: 0, suppressed: 0, counted: 0, blocked: 0, ignored: 0, complaint: 0 };
   const client = new ImapFlow({
     host: env.MAIL_HOSTNAME || '127.0.0.1',
     port: 993,
@@ -85,7 +87,19 @@ export async function processMailbox(box: Mailbox, opts: { dryRun?: boolean } = 
         maxUid = Math.max(maxUid, msg.uid);
         tally.read++;
         const raw = msg.source?.toString('utf8') || '';
-        if (!looksLikeBounce(raw)) continue;
+        // Spam complaint reports (ARF) first: they also come back with the original email attached.
+        const arf = parseArf(raw);
+        if (arf) {
+          if (!isSpamComplaint(arf)) continue;
+          if (opts.dryRun) { tally.kind_complaint = (tally.kind_complaint || 0) + 1; continue; }
+          if (box.orgIds.length === 0) {
+            tally[await applyComplaint(null, arf)]++;
+          } else {
+            for (const orgId of box.orgIds) tally[await applyComplaint(orgId, arf)]++;
+          }
+          continue;
+        }
+        if (box.orgIds.length === 0 || !looksLikeBounce(raw)) continue;
         for (const b of parseDsn(raw)) {
           if (b.recipient === box.username) continue;
           if (opts.dryRun) {
@@ -114,12 +128,20 @@ export async function processAllMailboxes() {
     try {
       const t = await processMailbox(box);
       if (t.read > 0) {
-        console.log(`[bounces] ${box.username}: read ${t.read}, suppressed ${t.suppressed}, counted ${t.counted}, blocked ${t.blocked}, ignored ${t.ignored}`);
+        console.log(`[bounces] ${box.username}: read ${t.read}, suppressed ${t.suppressed}, counted ${t.counted}, blocked ${t.blocked}, complaints ${t.complaint}, ignored ${t.ignored}`);
       }
     } catch (err) {
       console.error(`[bounces] ${box.username} failed:`, (err as Error).message);
     }
   }
+}
+
+/** The platform's feedback-loop mailbox (FBL_IMAP_USER), if one is set up. */
+export async function processFeedbackMailbox() {
+  if (!env.FBL_IMAP_USER || !env.FBL_IMAP_PASSWORD) return;
+  const box: Mailbox = { username: env.FBL_IMAP_USER.toLowerCase(), password: env.FBL_IMAP_PASSWORD, orgIds: [] };
+  const t = await processMailbox(box);
+  if (t.read > 0) console.log(`[fbl] ${box.username}: read ${t.read}, complaints ${t.complaint}, not matched ${t.ignored}`);
 }
 
 export function createBouncesWorker() {

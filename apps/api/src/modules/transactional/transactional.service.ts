@@ -1,3 +1,4 @@
+import { assertNotHeld } from '../sending/sender-health.service.js';
 import { v4 as uuidv4 } from 'uuid';
 import { db } from '../../config/database.js';
 import { AppError } from '../../shared/middleware/error-handler.js';
@@ -90,6 +91,8 @@ export async function sendTransactionalEmail(orgId: string, input: SendInput) {
   const vars = input.variables ?? {};
   resolvedSubject = replaceVariables(resolvedSubject, vars);
   resolvedHtml = replaceVariables(resolvedHtml, vars);
+
+  await assertNotHeld(orgId);
 
   // Find sending config
   let config: Record<string, unknown>;
