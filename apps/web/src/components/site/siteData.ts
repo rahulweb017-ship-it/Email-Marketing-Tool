@@ -15,9 +15,9 @@ export const SITE = {
   company: {
     name: 'Softdeviser',
     website: 'https://www.softdeviser.com',
-    /** Registered business address and phone: shown when filled in (payment gateways ask for both). */
+    /** Registered business address and phones: shown when filled in (payment gateways ask for both). */
     address: '',
-    phone: '',
+    phones: ['+91 88474 70616', '+91 83602 84690'],
   },
 };
 

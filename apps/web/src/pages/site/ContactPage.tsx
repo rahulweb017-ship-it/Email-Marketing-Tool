@@ -36,7 +36,7 @@ export default function ContactPage() {
   const cards = [
     { icon: Mail, label: 'Email us', value: SITE.email, href: `mailto:${SITE.email}` },
     { icon: Mail, label: 'Sales and plans', value: SITE.salesEmail, href: `mailto:${SITE.salesEmail}` },
-    ...(SITE.company.phone ? [{ icon: Phone, label: 'Phone', value: SITE.company.phone, href: `tel:${SITE.company.phone.replace(/[^+\d]/g, '')}` }] : []),
+    ...SITE.company.phones.map((p, i) => ({ icon: Phone, label: i ? 'Phone (alternate)' : 'Phone', value: p, href: `tel:${p.replace(/[^+\d]/g, '')}` })),
     { icon: Building2, label: 'Company', value: `${SITE.company.name}${SITE.company.address ? `, ${SITE.company.address}` : ''}`, href: SITE.company.website },
   ];
 
