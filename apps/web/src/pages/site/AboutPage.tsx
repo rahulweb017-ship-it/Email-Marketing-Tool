@@ -26,6 +26,9 @@ export default function AboutPage() {
             <h2 className="font-display text-3xl font-bold text-slate-900">Our story</h2>
             <div className="mt-6 space-y-4 leading-relaxed text-slate-600">
               <p>
+                {SITE.name} is a product of <a href={SITE.company.website} target="_blank" rel="noopener" className="font-medium text-brand-700 hover:underline">{SITE.company.name}</a>, an Indian software company. {SITE.company.name} builds, sells and supports {SITE.name}, and is the business you pay for your plan.
+              </p>
+              <p>
                 We started {SITE.name} after watching small teams struggle with too many tools: one for email, another for WhatsApp, a third for social posts, a calling team that never caught up with the leads, and spreadsheets to hold it all together.
               </p>
               <p>

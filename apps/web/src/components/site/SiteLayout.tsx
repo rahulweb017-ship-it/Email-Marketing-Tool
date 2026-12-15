@@ -230,7 +230,11 @@ function Footer() {
       </div>
       <div className="border-t border-slate-100">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-6 py-6 text-xs text-slate-500 sm:flex-row">
-          <p>&copy; {new Date().getFullYear()} {SITE.name}. All rights reserved.</p>
+          <p>
+            &copy; {new Date().getFullYear()} {SITE.name} is a product of{' '}
+            <a href={SITE.company.website} target="_blank" rel="noopener" className="font-medium text-slate-700 hover:text-brand-700">{SITE.company.name}</a>. All rights reserved.
+            {SITE.company.address && <span className="block">{SITE.company.address}</span>}
+          </p>
           <p>Made in India for growing businesses.</p>
         </div>
       </div>

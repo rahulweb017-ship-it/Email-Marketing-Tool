@@ -11,6 +11,14 @@ export const SITE = {
   /** Cheapest plan (a single module), used in website copy. Keep in step with the plans in super-admin. */
   priceFrom: '₹499',
   trialDays: 14,
+  /** The company that owns and sells Rabbit Growth (shown in the footer, About, Contact and policies). */
+  company: {
+    name: 'Softdeviser',
+    website: 'https://www.softdeviser.com',
+    /** Registered business address and phone: shown when filled in (payment gateways ask for both). */
+    address: '',
+    phone: '',
+  },
 };
 
 export interface Feature {

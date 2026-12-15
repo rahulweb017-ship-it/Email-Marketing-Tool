@@ -7,15 +7,17 @@ export interface LegalDoc {
   sections: LegalSection[];
 }
 
-export const LEGAL_UPDATED = '15 November 2026';
+export const LEGAL_UPDATED = '15 December 2026';
 const CONTACT = 'contact@rabbitgrowth.si';
+/** Rabbit Growth is a product of Softdeviser, which runs the service and takes payments. */
+const OWNER = 'Softdeviser (www.softdeviser.com)';
 
 export const LEGAL_DOCS: LegalDoc[] = [
   {
     slug: 'privacy-policy',
     title: 'Privacy Policy',
     short: 'What data we collect, why, and your rights.',
-    intro: 'This policy explains how Rabbit Growth ("we", "us") collects, uses and protects personal data when you visit our website or use our platform.',
+    intro: `This policy explains how Rabbit Growth, a product of ${OWNER} ("we", "us"), collects, uses and protects personal data when you visit our website or use our platform.`,
     sections: [
       {
         heading: '1. Who we are',
@@ -93,7 +95,7 @@ export const LEGAL_DOCS: LegalDoc[] = [
     slug: 'terms-and-conditions',
     title: 'Terms and Conditions',
     short: 'The rules for using Rabbit Growth.',
-    intro: 'These terms form the agreement between you and Rabbit Growth when you use our website and platform. By creating an account or using the service you agree to them.',
+    intro: `These terms form the agreement between you and ${OWNER}, which owns and operates Rabbit Growth, when you use our website and platform. By creating an account or using the service you agree to them.`,
     sections: [
       {
         heading: '1. The service',
@@ -153,7 +155,7 @@ export const LEGAL_DOCS: LegalDoc[] = [
       },
       {
         heading: '14. Governing law',
-        body: ['These terms are governed by the laws of the country where Rabbit Growth is established, and its courts have jurisdiction, unless mandatory consumer law in your country says otherwise.'],
+        body: ['These terms are governed by the laws of India, and the courts of India have jurisdiction, unless mandatory consumer law in your country says otherwise.'],
       },
       {
         heading: '15. Contact',
@@ -238,7 +240,7 @@ export const LEGAL_DOCS: LegalDoc[] = [
     slug: 'refund-policy',
     title: 'Refund and Cancellation Policy',
     short: 'How cancelling and refunds work.',
-    intro: 'We want you to be able to try Rabbit Growth with confidence. This policy explains cancellations and refunds.',
+    intro: `We want you to be able to try Rabbit Growth with confidence. This policy explains cancellations and refunds for payments made to ${OWNER} for Rabbit Growth plans and top-ups.`,
     sections: [
       {
         heading: '1. Cancel any time',
@@ -258,7 +260,31 @@ export const LEGAL_DOCS: LegalDoc[] = [
       },
       {
         heading: '5. How to ask',
-        body: [`Email ${CONTACT} from your account email with your company name and the reason. We aim to reply within one business day. Approved refunds go back to the original payment method.`],
+        body: [`Email ${CONTACT} from your account email with your company name and the reason. We aim to reply within one business day. Approved refunds go back to the original payment method within 5 to 7 business days.`],
+      },
+    ],
+  },
+  {
+    slug: 'shipping-and-delivery',
+    title: 'Shipping and Delivery Policy',
+    short: 'How you receive what you pay for.',
+    intro: `Rabbit Growth is online software sold by ${OWNER}. Nothing is shipped: everything is delivered online.`,
+    sections: [
+      {
+        heading: '1. What you receive',
+        body: ['Plans, modules and top-up packs (such as AI credits and AI calling minutes) are access to features and allowances inside your Rabbit Growth account. There are no physical goods and no shipping charges.'],
+      },
+      {
+        heading: '2. When you receive it',
+        body: ['A plan or top-up starts as soon as your payment is confirmed: instantly for online payments, and usually within one business day for bank transfers that we confirm by hand. You get an in-app notification when it is active, and you can see it under Settings → Plan & billing.'],
+      },
+      {
+        heading: '3. Where you receive it',
+        body: ['Log in at the Rabbit Growth website with the account you paid from. Access works in any modern web browser; nothing needs to be installed.'],
+      },
+      {
+        heading: '4. If something is missing',
+        body: [`If your plan or top-up is not active within one business day of paying, email ${CONTACT} with your company name and payment reference and we will sort it out.`],
       },
     ],
   },
