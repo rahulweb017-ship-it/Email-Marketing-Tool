@@ -225,6 +225,14 @@ export default function LeadDrawer({ id, team, onClose, onChanged }: { id: strin
               </div>
             )}
 
+            {(lead.sequence_next_at || lead.sequence_ended) && (
+              <p className="rounded-lg bg-gray-50 dark:bg-gray-900 px-3 py-2 text-xs text-gray-600 dark:text-gray-300">
+                {lead.sequence_next_at
+                  ? `Follow-up messages: ${lead.sequence_step ?? 0} sent, next on ${new Date(lead.sequence_next_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`
+                  : `Follow-up messages stopped: ${lead.sequence_ended}`}
+              </p>
+            )}
+
             {lead.fields && Object.keys(lead.fields).length > 0 && (
               <div>
                 <p className="mb-1 text-xs font-medium uppercase tracking-wide text-gray-500">What we know</p>

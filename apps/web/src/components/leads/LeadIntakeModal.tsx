@@ -34,6 +34,7 @@ export default function LeadIntakeModal({ isOpen, onClose, team }: { isOpen: boo
   const [settings, setSettings] = useState<LeadIntake | null>(null);
   const [sources, setSources] = useState<LeadSourceRow[]>([]);
   const [pharma, setPharma] = useState<string[]>([]);
+  const [pharmaSeq, setPharmaSeq] = useState<{ day: number; message: string }[]>([]);
   const [report, setReport] = useState<IntakeReportRow[]>([]);
   const [accounts, setAccounts] = useState<WaAccount[]>([]);
   const [templates, setTemplates] = useState<WaTemplate[]>([]);
@@ -45,7 +46,7 @@ export default function LeadIntakeModal({ isOpen, onClose, team }: { isOpen: boo
   useEffect(() => {
     if (!isOpen) return;
     setSettings(null);
-    getLeadIntake().then((r) => { setSettings(r.settings); setSources(r.sources); setPharma(r.presets.pharma); })
+    getLeadIntake().then((r) => { setSettings(r.settings); setSources(r.sources); setPharma(r.presets.pharma); setPharmaSeq(r.presets.pharma_sequence || []); })
       .catch((err) => addToast(aiErrorMessage(err, 'Could not load lead sources'), 'error'));
     getIntakeReport().then(setReport).catch(() => setReport([]));
     if (isOn('whatsapp')) listWaAccounts().then(setAccounts).catch(() => undefined);
@@ -68,6 +69,8 @@ export default function LeadIntakeModal({ isOpen, onClose, team }: { isOpen: boo
   if (!isOpen) return null;
   const set = (patch: Partial<LeadIntake>) => settings && setSettings({ ...settings, ...patch });
   const setWa = (patch: Partial<LeadIntake['whatsapp']>) => settings && setSettings({ ...settings, whatsapp: { ...settings.whatsapp, ...patch } });
+  const setSteps = (steps: LeadIntake['sequence']['steps']) => settings && setSettings({ ...settings, sequence: { ...settings.sequence, steps } });
+  const meta = account?.provider === 'meta_cloud';
   const setCall = (patch: Partial<LeadIntake['call']>) => settings && setSettings({ ...settings, call: { ...settings.call, ...patch } });
 
   const run = async (name: string, fn: () => Promise<void>, ok?: string) => {
@@ -241,6 +244,61 @@ export default function LeadIntakeModal({ isOpen, onClose, team }: { isOpen: boo
               </div>
             )}
           </div>
+
+          {/* Follow-ups */}
+          {isOn('whatsapp') && (
+            <div className={card}>
+              <div className="flex items-center justify-between gap-2">
+                <label className={`${h} flex items-center gap-2`}>
+                  <input type="checkbox" checked={settings.sequence.enabled} disabled={!isAdmin}
+                    onChange={(e) => setSettings({ ...settings, sequence: { ...settings.sequence, enabled: e.target.checked } })} /> Follow-up messages
+                </label>
+                {isAdmin && pharmaSeq.length > 0 && (
+                  <button type="button" className="text-xs font-medium text-primary-600 hover:underline"
+                    onClick={() => setSettings({ ...settings, sequence: { enabled: true, steps: pharmaSeq.map((p) => ({ ...p, template_id: null, variable_mapping: {} })) } })}>
+                    Use pharma follow-ups
+                  </button>
+                )}
+              </div>
+              <p className={help}>
+                Sent from the WhatsApp number above on the chosen days after the lead arrives (9 am – 8 pm). They stop as soon as the lead replies, or when someone moves the lead to Interested, Won or Lost.
+                {meta ? ' This is a Meta number, so each message needs an approved template.' : ' You can use {{first_name}} and {{lead_product}}.'}
+              </p>
+              {settings.sequence.steps.map((step, i) => (
+                <div key={i} className="space-y-2 rounded-lg bg-gray-50 p-3 dark:bg-gray-900">
+                  <div className="flex items-center gap-2 text-sm dark:text-gray-200">
+                    Day <input type="number" min={1} max={90} value={step.day} disabled={!isAdmin}
+                      onChange={(e) => setSteps(settings.sequence.steps.map((s, j) => j === i ? { ...s, day: Math.max(1, Math.min(90, Number(e.target.value) || 1)) } : s))}
+                      className={`${input} w-20`} />
+                    {isAdmin && (
+                      <button type="button" className="ml-auto text-gray-400 hover:text-red-600" onClick={() => setSteps(settings.sequence.steps.filter((_, j) => j !== i))}>
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
+                  </div>
+                  {meta ? (
+                    <select value={step.template_id || ''} disabled={!isAdmin}
+                      onChange={(e) => {
+                        const t = templates.find((x) => x.id === e.target.value);
+                        setSteps(settings.sequence.steps.map((s, j) => j === i ? { ...s, template_id: e.target.value || null, variable_mapping: Object.fromEntries((t?.variables || []).map((v, k) => [v, k === 0 ? 'first_name' : 'lead_product'])) } : s));
+                      }} className={input}>
+                      <option value="">Approved template…</option>
+                      {usable.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                    </select>
+                  ) : (
+                    <textarea rows={3} value={step.message} disabled={!isAdmin}
+                      onChange={(e) => setSteps(settings.sequence.steps.map((s, j) => j === i ? { ...s, message: e.target.value } : s))} className={input} />
+                  )}
+                </div>
+              ))}
+              {isAdmin && settings.sequence.steps.length < 8 && (
+                <button type="button" className="text-sm font-medium text-primary-600 hover:underline"
+                  onClick={() => setSteps([...settings.sequence.steps, { day: (settings.sequence.steps[settings.sequence.steps.length - 1]?.day ?? 0) + 2, message: '', template_id: null, variable_mapping: {} }])}>
+                  + Add a message
+                </button>
+              )}
+            </div>
+          )}
 
           {/* Questions */}
           <div className={card}>

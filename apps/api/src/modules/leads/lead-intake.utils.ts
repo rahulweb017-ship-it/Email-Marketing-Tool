@@ -12,6 +12,24 @@ export const PHARMA_QUESTIONS = [
   'Do they have a drug licence?',
 ];
 
+/** Ready-made follow-ups for pharma PCD / third-party enquiries (QR numbers send them as written). */
+export const PHARMA_SEQUENCE = [
+  { day: 1, message: 'Hello {{first_name|there}}, thank you for your enquiry about {{lead_product|our products}}. Did you get a chance to look at our product list? Reply here with any question and our team will help you.' },
+  { day: 3, message: 'Hi {{first_name|there}}, we offer PCD franchise and third-party manufacturing with marketing support for our partners. Would you like our latest rates and scheme details? Just reply YES.' },
+  { day: 7, message: 'Hello {{first_name|there}}, franchise districts are being allotted to new partners. Reply with your district name and we will check if it is still available for you.' },
+  { day: 15, message: 'Hi {{first_name|there}}, checking in one last time. If you are still looking for a pharma franchise or third-party manufacturing, reply here and we will call you at a time that suits you.' },
+];
+
+const sequenceStepSchema = z.object({
+  day: z.number().int().min(1).max(90),
+  /** Sent as written on QR-linked numbers */
+  message: z.string().trim().max(1024).default(''),
+  /** Meta numbers need an approved template for each step */
+  template_id: z.string().uuid().nullable().default(null),
+  variable_mapping: z.record(z.string(), z.string().max(200)).default({}),
+});
+export type SequenceStep = z.infer<typeof sequenceStepSchema>;
+
 export const leadIntakeSchema = z.object({
   /** Applies to leads from connected portals and the lead webhook. */
   whatsapp: z.object({
@@ -36,6 +54,11 @@ export const leadIntakeSchema = z.object({
   questions: z.array(z.string().trim().min(2).max(200)).max(8).default([]),
   /** Let the AI move obvious junk (job seekers, students, wrong product) to Lost. */
   auto_junk: z.boolean().default(false),
+  /** Follow-up messages after the first reply, from the same WhatsApp number; they stop when the lead replies. */
+  sequence: z.object({
+    enabled: z.boolean().default(false),
+    steps: z.array(sequenceStepSchema).max(8).default([]),
+  }).default({ enabled: false, steps: [] }),
 });
 export type LeadIntake = z.infer<typeof leadIntakeSchema>;
 
@@ -143,4 +166,26 @@ export function mergeAnswers(current: Record<string, string> | null | undefined,
     out[a.question] = answer.slice(0, 300);
   }
   return out;
+}
+
+// ---------- Follow-up sequence ----------
+
+/** Steps in day order. */
+export function orderedSteps(steps: SequenceStep[]): SequenceStep[] {
+  return [...steps].sort((a, b) => a.day - b.day);
+}
+
+/** When step `index` (0-based, in day order) is due for a lead that arrived at `createdAt`: that day, 9 am – 8 pm India time. */
+export function sequenceTime(createdAt: Date, steps: SequenceStep[], index: number): Date | null {
+  const step = orderedSteps(steps)[index];
+  if (!step) return null;
+  return callTime(new Date(createdAt.getTime() + step.day * 24 * 3600_000), 0);
+}
+
+/** Why the sequence should stop now, or null to carry on. */
+export function sequenceStopReason(lead: { status: string; assigned_to?: string | null }, repliedSince: boolean): string | null {
+  if (repliedSince) return 'replied';
+  if (lead.status === 'won' || lead.status === 'lost') return 'closed';
+  if (lead.status === 'interested' || lead.status === 'negotiation') return 'moved on by the team';
+  return null;
 }

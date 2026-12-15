@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  callTime, indiamartTime, mergeAnswers, nextInTurn, parseIndiamartLead, pullWindow, readIndiamartResponse, readIntake,
+  PHARMA_SEQUENCE, callTime, indiamartTime, sequenceStopReason, sequenceTime, mergeAnswers, nextInTurn, parseIndiamartLead, pullWindow, readIndiamartResponse, readIntake,
 } from './lead-intake.utils.js';
 
 const row = {
@@ -73,5 +73,32 @@ describe('Instant reply rules', () => {
     const s = readIntake(undefined);
     expect(s).toMatchObject({ notify: true, auto_junk: false, questions: [], call: { enabled: false, delay_minutes: 5 } });
     expect(readIntake({ whatsapp: { enabled: 'yes' } }).whatsapp.enabled).toBe(false);
+  });
+});
+
+describe('Follow-up sequence', () => {
+  const steps = PHARMA_SEQUENCE.map((s) => ({ ...s, template_id: null, variable_mapping: {} }));
+  const arrived = new Date('2026-12-15T05:30:00Z'); // 11:00 IST
+
+  it('sends each step on its day, in day order', () => {
+    const shuffled = [steps[2], steps[0], steps[3], steps[1]];
+    expect(sequenceTime(arrived, shuffled, 0)!.toISOString()).toBe('2026-12-16T05:30:00.000Z');
+    expect(sequenceTime(arrived, shuffled, 3)!.toISOString()).toBe('2026-12-30T05:30:00.000Z');
+    expect(sequenceTime(arrived, shuffled, 4)).toBeNull();
+  });
+
+  it('a lead that arrived at night is followed up next morning', () => {
+    expect(sequenceTime(new Date('2026-12-15T17:00:00Z'), steps, 0)!.toISOString()).toBe('2026-12-17T03:30:00.000Z');
+  });
+
+  it('stops when the lead replies, is closed or moved on', () => {
+    expect(sequenceStopReason({ status: 'new' }, true)).toBe('replied');
+    expect(sequenceStopReason({ status: 'lost' }, false)).toBe('closed');
+    expect(sequenceStopReason({ status: 'interested' }, false)).toBe('moved on by the team');
+    expect(sequenceStopReason({ status: 'contacted' }, false)).toBeNull();
+  });
+
+  it('turns follow-ups off by default', () => {
+    expect(readIntake(undefined).sequence).toEqual({ enabled: false, steps: [] });
   });
 });

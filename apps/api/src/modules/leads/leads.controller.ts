@@ -13,7 +13,7 @@ import * as leads from './leads.service.js';
 import { mapWebhookPayload } from './leads.utils.js';
 import * as intake from './lead-intake.service.js';
 import { queueIntake } from './lead-intake.service.js';
-import { PHARMA_QUESTIONS } from './lead-intake.utils.js';
+import { PHARMA_QUESTIONS, PHARMA_SEQUENCE } from './lead-intake.utils.js';
 
 export const leadsRouter = Router();
 leadsRouter.use(authenticate, checkTenantStatus, requireModule('leads'));
@@ -36,7 +36,7 @@ const withPushUrl = (s: any) => s && ({ ...s, push_url: pushUrl(s.push_token), p
 leadsRouter.get('/intake', async (req, res, next) => {
   try {
     const [settings, sources] = await Promise.all([intake.getIntake(org(req)), intake.listSources(org(req))]);
-    res.json({ settings, sources: sources.map(withPushUrl), presets: { pharma: PHARMA_QUESTIONS } });
+    res.json({ settings, sources: sources.map(withPushUrl), presets: { pharma: PHARMA_QUESTIONS, pharma_sequence: PHARMA_SEQUENCE } });
   } catch (err) { next(err); }
 });
 leadsRouter.put('/intake', requireRole('admin'), async (req, res, next) => {

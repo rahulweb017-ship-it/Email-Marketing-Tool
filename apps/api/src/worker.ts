@@ -159,6 +159,11 @@ async function setupRepeatableJobs() {
   }, { data: {}, opts: { removeOnComplete: true, removeOnFail: 100 } });
 
   // Pull new enquiries from connected portals (IndiaMART allows one pull per 5 minutes)
+  // Lead follow-up messages (stop when the lead replies)
+  await queues.leadQualify.upsertJobScheduler('lead-sequence', {
+    every: 10 * 60_000,
+  }, { data: {}, opts: { removeOnComplete: true, removeOnFail: 100 } });
+
   await queues.leadQualify.upsertJobScheduler('lead-sources-sync', {
     every: 5 * 60_000,
   }, { data: {}, opts: { removeOnComplete: true, removeOnFail: 100 } });

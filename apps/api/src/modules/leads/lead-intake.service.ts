@@ -13,7 +13,7 @@ import { queueCall } from '../voice/voice-calls.service.js';
 import { ensureLeadContact, queueQualification, upsertLead } from './leads.service.js';
 import {
   INDIAMART_URL, callTime, indiamartTime, leadIntakeSchema, nextInTurn, parseIndiamartLead, pullWindow,
-  readIndiamartResponse, readIntake, type LeadIntake,
+  readIndiamartResponse, readIntake, orderedSteps, sequenceStopReason, sequenceTime, type LeadIntake,
 } from './lead-intake.utils.js';
 
 const PULL_EVERY_MS = 5 * 60_000;
@@ -42,6 +42,18 @@ export async function saveIntake(orgId: string, input: unknown): Promise<LeadInt
       db('voice_numbers').where({ id: intake.call.number_id, org_id: orgId }).first('id'),
     ]);
     if (!agent || !number) throw new AppError(404, 'AI agent or calling number not found');
+  }
+  if (intake.sequence.enabled) {
+    if (!intake.sequence.steps.length) throw new AppError(400, 'Add at least one follow-up message, or turn follow-ups off');
+    if (!intake.whatsapp.account_id) throw new AppError(400, 'Choose the WhatsApp number in "Send a WhatsApp reply" first: follow-ups go from the same number');
+    const account = await db('whatsapp_accounts').where({ id: intake.whatsapp.account_id, org_id: orgId }).first('provider');
+    for (const step of intake.sequence.steps) {
+      if (account?.provider === 'meta_cloud' ? !step.template_id : !step.message.trim()) {
+        throw new AppError(400, account?.provider === 'meta_cloud'
+          ? `Day ${step.day}: choose an approved template (Meta only allows templates here)`
+          : `Day ${step.day}: write the message`);
+      }
+    }
   }
   if (intake.assign_user_ids.length) {
     const found = await db('users').where('org_id', orgId).whereIn('id', intake.assign_user_ids).pluck('id');
@@ -236,8 +248,69 @@ export async function runIntake(leadId: string) {
     }
   }
 
-  // 5. AI reads the enquiry: hot / warm / cold, answers, junk
+  // 5. Follow-up sequence (stops when they reply)
+  if (intake.sequence.enabled && intake.sequence.steps.length && intake.whatsapp.account_id && lead.phone_e164) {
+    const at = sequenceTime(new Date(lead.created_at), intake.sequence.steps, 0);
+    if (at) await db('leads').where('id', leadId).update({ sequence_step: 0, sequence_next_at: at, sequence_ended: null });
+  }
+
+  // 6. AI reads the enquiry: hot / warm / cold, answers, junk
   await queueQualification(leadId);
+}
+
+// ---------- Follow-up sequence ----------
+
+const productOf = (lead: any) => String(lead.source_detail || '').replace(/^IndiaMART:\s*/i, '').replace(/^indiamart$/i, '');
+
+async function endSequence(lead: any, reason: string) {
+  await db('leads').where('id', lead.id).update({ sequence_next_at: null, sequence_ended: reason });
+  await addEvent(lead.org_id, lead.id, `Follow-up messages stopped: ${reason}`);
+}
+
+/** The `lead-sequence` job (every 10 minutes): send each due follow-up unless the lead replied or was moved on. */
+export async function runLeadSequences(now = new Date()) {
+  const due = await db('leads as l').join('organizations as o', 'o.id', 'l.org_id')
+    .where('o.status', 'active').where('l.sequence_next_at', '<=', now)
+    .orderBy('l.sequence_next_at').limit(300).select('l.*', 'o.settings as org_settings');
+  for (const lead of due) {
+    try {
+      const intake = readIntake(lead.org_settings?.lead_intake);
+      const steps = orderedSteps(intake.sequence.steps);
+      if (!intake.sequence.enabled || !intake.whatsapp.account_id) { await endSequence(lead, 'follow-ups were turned off'); continue; }
+      const replied = await db('whatsapp_messages').where({ org_id: lead.org_id, phone_e164: lead.phone_e164, direction: 'in' })
+        .where('created_at', '>', lead.created_at).first('id');
+      const stop = sequenceStopReason(lead, !!replied);
+      if (stop) { await endSequence(lead, stop === 'replied' ? 'the lead replied' : stop === 'closed' ? 'the lead was closed' : 'the team moved the lead on'); continue; }
+      const step = steps[lead.sequence_step];
+      if (!step) { await endSequence(lead, 'all messages sent'); continue; }
+
+      const account = await db('whatsapp_accounts').where({ id: intake.whatsapp.account_id, org_id: lead.org_id }).first();
+      if (!account) { await endSequence(lead, 'the WhatsApp number was removed'); continue; }
+      if (account.status !== 'connected') {
+        await db('leads').where('id', lead.id).update({ sequence_next_at: callTime(new Date(now.getTime() + 3600_000), 0) });
+        continue;
+      }
+      const { contactId } = await ensureLeadContact(lead.org_id, lead);
+      const contact = await db('contacts').where('id', contactId).first();
+      if (contact?.whatsapp_opt_out) { await endSequence(lead, 'they opted out of WhatsApp'); continue; }
+      const meta = account.provider === 'meta_cloud';
+      await queueOutbound({
+        orgId: lead.org_id, account, phoneE164: lead.phone_e164,
+        contact: { ...contact, lead_product: productOf(lead) },
+        ...(meta ? { templateId: step.template_id, variableMapping: step.variable_mapping } : { body: step.message }),
+        sentBy: 'automation',
+      });
+      const nextIndex = lead.sequence_step + 1;
+      const next = sequenceTime(new Date(lead.created_at), steps, nextIndex);
+      await db('leads').where('id', lead.id).update({
+        sequence_step: nextIndex, sequence_next_at: next, sequence_ended: next ? null : 'all messages sent', last_activity_at: now,
+      });
+      await addEvent(lead.org_id, lead.id, `Day ${step.day} follow-up sent on WhatsApp`);
+    } catch (err: any) {
+      await endSequence(lead, `could not send (${String(err.message).slice(0, 150)})`).catch(() => undefined);
+    }
+  }
+  return due.length;
 }
 
 // ---------- Report ----------

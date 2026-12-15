@@ -44,6 +44,7 @@ export interface Lead {
   assigned_to: string | null; assigned_name: string | null; lost_reason: string | null; stage_changed_at: string | null;
   campaign_type: 'email' | 'whatsapp' | null; campaign_id: string | null;
   last_activity_at: string; created_at: string;
+  sequence_step?: number; sequence_next_at?: string | null; sequence_ended?: string | null;
   /** Answers to the qualifying questions (question → answer) */
   fields?: Record<string, string> | null; first_reply_at?: string | null;
 }
@@ -114,14 +115,16 @@ export interface LeadIntake {
   whatsapp: { enabled: boolean; account_id: string | null; template_id: string | null; media_url: string | null; media_type: 'document' | 'image'; variable_mapping: Record<string, string> };
   call: { enabled: boolean; agent_id: string | null; number_id: string | null; delay_minutes: number };
   notify: boolean; assign_user_ids: string[]; questions: string[]; auto_junk: boolean;
+  sequence: { enabled: boolean; steps: SequenceStep[] };
 }
+export interface SequenceStep { day: number; message: string; template_id: string | null; variable_mapping: Record<string, string> }
 export interface LeadSourceRow {
   id: string; kind: 'indiamart'; name: string; push_url: string; status: 'active' | 'error' | 'paused';
   last_error: string | null; last_synced_at: string | null; last_lead_at: string | null; leads_imported: number;
 }
 export interface IntakeReportRow { source: LeadSource; leads: number; hot: number; won: number; junk: number; replied: number; median_reply_seconds: number | null }
 export const getLeadIntake = () =>
-  api.get<{ settings: LeadIntake; sources: LeadSourceRow[]; presets: { pharma: string[] } }>('/leads/intake').then((r) => r.data);
+  api.get<{ settings: LeadIntake; sources: LeadSourceRow[]; presets: { pharma: string[]; pharma_sequence: { day: number; message: string }[] } }>('/leads/intake').then((r) => r.data);
 export const saveLeadIntake = (s: LeadIntake) => api.put<LeadIntake>('/leads/intake', s).then((r) => r.data);
 export const getIntakeReport = () => api.get<IntakeReportRow[]>('/leads/intake/report').then((r) => r.data);
 export const connectIndiamart = (key: string) => api.post<LeadSourceRow>('/leads/sources/indiamart', { key }).then((r) => r.data);
