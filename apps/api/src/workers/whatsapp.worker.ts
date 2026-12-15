@@ -5,6 +5,7 @@ import { processInboundEvent, processMetaWebhook, type InboundEvent } from '../m
 import { runAutoReply } from '../modules/whatsapp/whatsapp-ai.service.js';
 import { classifyConversation } from '../modules/ai/inbox.service.js';
 import { processStoreWebhook, runStoreTick, syncOrderToStore } from '../modules/whatsapp/whatsapp-stores.service.js';
+import { runBillReminders } from '../modules/whatsapp/whatsapp-bills.service.js';
 
 /** Campaign expansion + the scheduled-campaign check. */
 export function createWhatsAppCampaignWorker() {
@@ -33,6 +34,7 @@ export function createWhatsAppAiWorker() {
 export function createWhatsAppStoreWorker() {
   return new Worker('whatsapp-store', async (job) => {
     if (job.name === 'store-tick') return runStoreTick();
+    if (job.name === 'bill-reminders') return runBillReminders();
     if (job.name === 'webhook') return processStoreWebhook(job.data.store_id, job.data.topic, job.data.payload);
     if (job.name === 'sync') return syncOrderToStore(job.data.order_id, job.data.action);
   }, { connection: redis, concurrency: 3 });

@@ -173,7 +173,7 @@ async function getLink(orgId: string, id: string) {
   return row;
 }
 
-export async function createPaymentLink(orgId: string, userId: string, input: PaymentLinkInput) {
+export async function createPaymentLink(orgId: string, userId: string | null, input: PaymentLinkInput) {
   const settings = await settingsRow(orgId);
   if (input.provider === 'upi' && !settings.upi_id) throw new AppError(400, 'Add your UPI ID first: WhatsApp → Payments → Settings.');
 
@@ -256,7 +256,7 @@ export async function createPaymentLink(orgId: string, userId: string, input: Pa
         sentBy: 'user', userId,
       });
       await db('whatsapp_payment_links').where('id', link.id).update({ message_id: message.id });
-      await claimOnReply(orgId, conversation.id, userId);
+      if (userId) await claimOnReply(orgId, conversation.id, userId);
     } catch (err: any) {
       sendError = err.message || 'The message could not be queued';
     }
@@ -281,7 +281,12 @@ async function applyStatus(link: any, status: PaymentStatus, opts: {
   }
   const changed = await db('whatsapp_payment_links').where({ id: link.id }).whereNot('status', 'paid').update(updates);
   if (!changed) return false;
-  if (status === 'paid') await onPaid({ ...link, ...updates }, opts);
+  if (status === 'paid') {
+    // A bill with this link (payment reminders) is paid too, so its reminders stop
+    await db('bills').where({ payment_link_id: link.id, status: 'open' })
+      .update({ status: 'paid', paid_at: new Date(), paid_via: opts.via === 'manual' ? 'manual' : 'link', next_reminder_at: null, updated_at: new Date() });
+    await onPaid({ ...link, ...updates }, opts);
+  }
   else if (link.conversation_id && status === 'partially_paid') {
     await addEvent(link.org_id, link.conversation_id, `Part payment received: ${formatInr(Number(updates.amount_paid))} of ${formatInr(Number(link.amount))} (${link.description})`);
   }

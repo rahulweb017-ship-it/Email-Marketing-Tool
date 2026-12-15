@@ -32,6 +32,7 @@ import { formRouter, publicFormRouter } from './modules/forms/forms.controller.j
 import { socialRouter } from './modules/social/social.controller.js';
 import { whatsappRouter } from './modules/whatsapp/whatsapp.controller.js';
 import { whatsappApiRouter } from './modules/whatsapp/whatsapp-api.controller.js';
+import { whatsappBillsRouter } from './modules/whatsapp/whatsapp-bills.controller.js';
 import { organizationRouter } from './modules/organization/organization.controller.js';
 import { whatsappWebhookRouter } from './modules/whatsapp/whatsapp.webhook.js';
 import { whatsappLinkPublicRouter } from './modules/whatsapp/whatsapp-links.public.js';
@@ -107,6 +108,7 @@ app.use('/api/v1/public/enquiries', publicEnquiryRouter);
 app.use('/api/v1/social', socialRouter);
 app.use('/api/v1/organization', organizationRouter);
 app.use('/api/v1/whatsapp-api', whatsappApiRouter);
+app.use('/api/v1/whatsapp/bills', whatsappBillsRouter);
 app.use('/api/v1/whatsapp', whatsappRouter);
 app.use('/api/v1/voice', voiceRouter);
 app.use('/api/v1/media', mediaRouter);

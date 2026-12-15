@@ -44,6 +44,7 @@ import WhatsAppLinksPage from './pages/whatsapp/WhatsAppLinksPage';
 import WhatsAppBotsPage from './pages/whatsapp/WhatsAppBotsPage';
 import WhatsAppStoresPage from './pages/whatsapp/WhatsAppStoresPage';
 import WhatsAppPaymentsPage from './pages/whatsapp/WhatsAppPaymentsPage';
+import WhatsAppBillsPage from './pages/whatsapp/WhatsAppBillsPage';
 import PayPage from './pages/PayPage';
 import OnboardingPage from './pages/OnboardingPage';
 import ModuleGate from './components/ModuleGate';
@@ -249,6 +250,7 @@ export default function App() {
                 <Route path="/whatsapp/bots" element={<WhatsAppBotsPage />} />
                 <Route path="/whatsapp/stores" element={<WhatsAppStoresPage />} />
                 <Route path="/whatsapp/payments" element={<WhatsAppPaymentsPage />} />
+                <Route path="/whatsapp/reminders" element={<WhatsAppBillsPage />} />
                 <Route path="/whatsapp/campaigns/:id" element={<WhatsAppCampaignDetailPage />} />
                 <Route path="/whatsapp/templates" element={<WhatsAppTemplatesPage />} />
                 <Route path="/whatsapp/accounts" element={<WhatsAppAccountsPage />} />

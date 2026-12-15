@@ -672,3 +672,27 @@ export const createPaymentLink = (body: {
 export const markPaymentPaid = (id: string) => api.post<PaymentLink>(`/whatsapp/payments/${id}/mark-paid`).then((r) => r.data);
 export const cancelPayment = (id: string) => api.post<PaymentLink>(`/whatsapp/payments/${id}/cancel`).then((r) => r.data);
 export const refreshPayment = (id: string) => api.post<PaymentLink>(`/whatsapp/payments/${id}/refresh`).then((r) => r.data);
+
+// ---------- Payment reminders (unpaid bills) ----------
+export interface Bill {
+  id: string; customer_name: string; phone_e164: string; invoice_no: string | null; amount: string | number; due_date: string;
+  status: 'open' | 'paid' | 'cancelled'; paused: boolean; payment_url: string | null; reminders_sent: number;
+  last_reminded_at: string | null; next_reminder_at: string | null; called_at: string | null; last_error: string | null;
+  notes: string | null; paid_at: string | null; paid_via: 'link' | 'manual' | null; created_at: string;
+}
+export interface BillStats { outstanding: number; open_count: number; overdue: number; overdue_count: number; paid_this_month: number; paid_by_link: number }
+export interface BillSettings {
+  enabled: boolean; account_id: string | null; template_id: string | null; variable_mapping: Record<string, string>;
+  message: string; days: number[]; link_provider: 'razorpay' | 'upi' | 'none';
+  call: { enabled: boolean; agent_id: string | null; number_id: string | null; after_days_overdue: number };
+}
+export const listBills = (params: { page?: number; per_page?: number; status?: string; search?: string }) =>
+  api.get<{ data: Bill[]; total: number; total_pages: number }>('/whatsapp/bills', { params }).then((r) => r.data);
+export const getBillStats = () => api.get<BillStats>('/whatsapp/bills/stats').then((r) => r.data);
+export const getBillSettings = () => api.get<BillSettings>('/whatsapp/bills/settings').then((r) => r.data);
+export const saveBillSettings = (s: BillSettings) => api.put<BillSettings>('/whatsapp/bills/settings', s).then((r) => r.data);
+export const importBills = (rows: Record<string, string>[]) =>
+  api.post<{ added: number; updated: number; error_count: number; errors: { row: number; error: string }[] }>('/whatsapp/bills/import', { rows }).then((r) => r.data);
+export const addBill = (b: { name: string; phone: string; invoice_no?: string; amount: string; due_date: string }) => api.post('/whatsapp/bills', b);
+export const billAction = (id: string, action: 'paid' | 'cancel' | 'pause' | 'resume' | 'remind') => api.post<Bill>(`/whatsapp/bills/${id}/${action}`).then((r) => r.data);
+export const deleteBill = (id: string) => api.delete(`/whatsapp/bills/${id}`);

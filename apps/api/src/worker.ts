@@ -114,6 +114,11 @@ async function setupRepeatableJobs() {
     every: WHATSAPP_SCHEDULE_CHECK_INTERVAL_MS,
   }, { data: {} });
 
+  // Payment reminders for unpaid bills (and AI calls for long-overdue ones)
+  await queues.whatsappStore.upsertJobScheduler('bill-reminders', {
+    every: 15 * 60_000,
+  }, { data: {}, opts: { removeOnComplete: true, removeOnFail: 100 } });
+
   await queues.whatsappStore.upsertJobScheduler('store-tick', {
     every: WHATSAPP_STORE_TICK_INTERVAL_MS,
   }, { data: {}, opts: { removeOnComplete: true, removeOnFail: 100 } });
