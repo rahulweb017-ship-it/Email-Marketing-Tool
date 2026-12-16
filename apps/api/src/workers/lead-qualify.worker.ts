@@ -4,12 +4,26 @@ import { redis } from '../config/redis.js';
 import { qualifyLead } from '../modules/ai/leads-ai.service.js';
 import { autoCapture, followUpTick } from '../modules/leads/leads.service.js';
 import { runIntake, runLeadSequences, syncAllSources } from '../modules/leads/lead-intake.service.js';
+import { runBlogAutopost } from '../modules/blog/blog.service.js';
 
 /** AI qualification, follow-up reminders and auto-capture from campaigns (all on the lead-qualify queue). */
 export function createLeadQualifyWorker() {
   return new Worker('lead-qualify', async (job) => {
     if (job.name === 'lead-sources-sync') {
       await syncAllSources();
+      return;
+    }
+    if (job.name === 'blog-autopost') {
+      // One writer at a time (an AI post takes a few minutes)
+      if (!(await redis.set('blog:autopost:lock', '1', 'EX', 900, 'NX'))) return;
+      try {
+        const r = await runBlogAutopost();
+        if (r.posted) console.log(`[blog] published /blog/${r.slug}`);
+      } catch (err: any) {
+        console.error('[blog] autopost failed:', err.message);
+      } finally {
+        await redis.del('blog:autopost:lock');
+      }
       return;
     }
     if (job.name === 'lead-sequence') {

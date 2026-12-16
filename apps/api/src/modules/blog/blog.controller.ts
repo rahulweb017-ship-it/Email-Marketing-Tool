@@ -1,0 +1,60 @@
+import { Router } from 'express';
+import * as blog from './blog.service.js';
+import { robotsTxt, seoFor, sitemapXml } from './seo.service.js';
+
+/** Public: /api/v1/public/blog and /api/v1/public/seo */
+export const publicBlogRouter = Router();
+
+publicBlogRouter.get('/blog', async (req, res, next) => {
+  try {
+    res.set('Cache-Control', 'public, max-age=300');
+    res.json(await blog.listPosts({ category: req.query.category ? String(req.query.category) : undefined, page: Number(req.query.page) || 1 }));
+  } catch (err) { next(err); }
+});
+
+publicBlogRouter.get('/blog/:slug', async (req, res, next) => {
+  try {
+    const post = await blog.getPost(String(req.params.slug));
+    if (!post) { res.status(404).json({ message: 'Post not found' }); return; }
+    res.set('Cache-Control', 'public, max-age=300');
+    res.json(post);
+  } catch (err) { next(err); }
+});
+
+publicBlogRouter.get('/seo', async (req, res, next) => {
+  try {
+    const r = await seoFor(String(req.query.path || '/'));
+    if (!r) { res.status(204).end(); return; }
+    res.json(r);
+  } catch (err) { next(err); }
+});
+
+/** Root: /sitemap.xml and /robots.txt */
+export const seoRootRouter = Router();
+seoRootRouter.get('/sitemap.xml', async (_req, res, next) => {
+  try { res.type('application/xml').set('Cache-Control', 'public, max-age=3600').send(await sitemapXml()); } catch (err) { next(err); }
+});
+seoRootRouter.get('/robots.txt', (_req, res) => { res.type('text/plain').send(robotsTxt()); });
+
+/** Super admin: mounted under /api/v1/super-admin/blog */
+export const blogAdminRouter = Router();
+blogAdminRouter.get('/', async (_req, res, next) => { try { res.json(await blog.adminOverview()); } catch (err) { next(err); } });
+blogAdminRouter.put('/settings', async (req, res, next) => {
+  try { res.json(await blog.saveBlogSettings(req.user!.id, req.body || {})); } catch (err) { next(err); }
+});
+blogAdminRouter.post('/posts/:id/:status(published|hidden)', async (req, res, next) => {
+  try { await blog.setPostStatus(String(req.params.id), (req.params as any).status); res.status(204).end(); } catch (err) { next(err); }
+});
+blogAdminRouter.post('/topics', async (req, res, next) => {
+  try {
+    const b = req.body || {};
+    const lines = String(b.keywords || '').split('\n');
+    res.json(await blog.addTopics(lines, String(b.category || 'WhatsApp'), b.region === 'intl' ? 'intl' : 'in'));
+  } catch (err) { next(err); }
+});
+blogAdminRouter.post('/topics/:id/retry', async (req, res, next) => {
+  try { await blog.retryTopic(String(req.params.id)); res.status(204).end(); } catch (err) { next(err); }
+});
+blogAdminRouter.post('/write-now', async (_req, res, next) => {
+  try { await blog.seedBlog(); res.json({ slug: await blog.writeNextPost() }); } catch (err) { next(err); }
+});

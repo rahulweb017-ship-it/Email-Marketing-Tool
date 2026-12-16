@@ -164,6 +164,11 @@ async function setupRepeatableJobs() {
     every: 10 * 60_000,
   }, { data: {}, opts: { removeOnComplete: true, removeOnFail: 100 } });
 
+  // Website blog: 2 AI posts a day (9:30 and 17:30 IST); the job checks every 30 minutes
+  await queues.leadQualify.upsertJobScheduler('blog-autopost', {
+    every: 30 * 60_000,
+  }, { data: {}, opts: { removeOnComplete: true, removeOnFail: 100 } });
+
   await queues.leadQualify.upsertJobScheduler('lead-sources-sync', {
     every: 5 * 60_000,
   }, { data: {}, opts: { removeOnComplete: true, removeOnFail: 100 } });

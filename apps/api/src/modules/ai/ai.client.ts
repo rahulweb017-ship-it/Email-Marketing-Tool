@@ -97,3 +97,31 @@ export async function generate<T extends z.ZodType>(opts: {
     throw err;
   }
 }
+
+/** A structured Claude call made for the platform itself (e.g. the website blog), not charged to any organisation. */
+export async function generatePlatform<T extends z.ZodType>(opts: {
+  system: Anthropic.Beta.BetaTextBlockParam[];
+  prompt: string;
+  schema: T;
+  effort: 'low' | 'medium';
+  maxTokens?: number;
+}): Promise<z.infer<T>> {
+  let response;
+  try {
+    response = await ai().beta.messages.parse({
+      model: env.AI_MODEL,
+      max_tokens: opts.maxTokens ?? 4000,
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      system: opts.system,
+      messages: [{ role: 'user', content: opts.prompt }],
+      output_config: { effort: opts.effort, format: betaZodOutputFormat(opts.schema) },
+    });
+  } catch (err) {
+    if (err instanceof Anthropic.APIError) throw new AppError(502, `AI request failed: ${err.message}`);
+    throw err;
+  }
+  if (response.stop_reason === 'refusal') throw new AppError(422, 'The AI declined to write this');
+  if (response.stop_reason === 'max_tokens' || !response.parsed_output) throw new AppError(502, 'The AI returned an incomplete answer');
+  return response.parsed_output as z.infer<T>;
+}

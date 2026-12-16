@@ -1,26 +1,5 @@
-// Blog posts for the public website (/blog). To add a post, add an entry here: newest date shows first.
-// Keep posts practical and honest, with no claims about other companies we can't back up.
-
-export type BlogBlock =
-  | { type: 'h2'; text: string }
-  | { type: 'p'; text: string }
-  | { type: 'list'; items: string[] }
-  | { type: 'tip'; text: string };
-
-export interface BlogPost {
-  slug: string;
-  title: string;
-  excerpt: string;
-  category: string;
-  date: string; // YYYY-MM-DD
-  minutes: number;
-  blocks: BlogBlock[];
-  cta?: { text: string; label: string; to: string };
-}
-
-export const BLOG_CATEGORIES = ['Email', 'WhatsApp', 'Leads & sales', 'AI'];
-
-export const BLOG_POSTS: BlogPost[] = [
+// The first hand-written posts (moved from the web app); inserted once with source 'seed'.
+export const SEED_POSTS: any[] = [
   {
     slug: 'get-your-emails-into-the-inbox',
     title: 'Why your emails go to spam, and 7 fixes that work',

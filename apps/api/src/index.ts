@@ -45,6 +45,7 @@ import { aiRouter } from './modules/ai/ai.controller.js';
 import { leadsRouter, leadsWebhookRouter } from './modules/leads/leads.controller.js';
 import { billingRouter, billingWebhookRouter } from './modules/billing/billing.controller.js';
 import { publicEnquiryRouter, enquiryAdminRouter } from './modules/enquiries/enquiry.controller.js';
+import { publicBlogRouter, seoRootRouter } from './modules/blog/blog.controller.js';
 import { confirmSubscription } from './modules/lists/list.service.js';
 import { AppError } from './shared/middleware/error-handler.js';
 
@@ -105,6 +106,8 @@ app.use('/api/v1/consent', consentRouter);
 app.use('/api/v1/forms', formRouter);
 app.use('/api/v1/public/forms', publicFormRouter);
 app.use('/api/v1/public/enquiries', publicEnquiryRouter);
+app.use('/api/v1/public', publicBlogRouter);
+app.use('/', seoRootRouter);
 app.use('/api/v1/social', socialRouter);
 app.use('/api/v1/organization', organizationRouter);
 app.use('/api/v1/whatsapp-api', whatsappApiRouter);
