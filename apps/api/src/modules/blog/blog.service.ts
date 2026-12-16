@@ -2,6 +2,7 @@
 // that turns the next keyword in blog_topics into a full post with Claude. Settings in platform_settings 'blog'.
 import { z } from 'zod/v4';
 import { db } from '../../config/database.js';
+import { env } from '../../config/env.js';
 import { AppError } from '../../shared/middleware/error-handler.js';
 import { generatePlatform } from '../ai/ai.client.js';
 import { SEED_POSTS } from './blog-seed-posts.js';
@@ -157,6 +158,7 @@ export async function runBlogAutopost(now = new Date()) {
   await seedBlog();
   const settings = await getBlogSettings();
   if (!settings.enabled) return { posted: 0 };
+  if (!env.ANTHROPIC_API_KEY) return { posted: 0 }; // waits for the key instead of failing topics
   const [{ n }] = await db('blog_posts').where('source', 'ai').where('published_at', '>=', istDayStart(now)).count('id as n');
   if (Number(n) >= postsDueToday(now)) return { posted: 0 };
   const slug = await writeNextPost(now); // one per run; the next run catches up a missed slot
