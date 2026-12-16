@@ -16,7 +16,13 @@ export const SITE = {
     name: 'Softdeviser',
     website: 'https://www.softdeviser.com',
     /** Registered business address and phones: shown when filled in (payment gateways ask for both). */
-    address: 'SOHO 316, Cabin No. 1, Third Floor, Block B, VIP Road, near Medi Square, Ambala Chandigarh Highway Colony, Zirakpur, SAS Nagar, Punjab 140603, India',
+    address: [
+      'SOHO 316, Cabin No. 1, Third Floor, Block B',
+      'VIP Road, Near Medi Square',
+      'Ambala Chandigarh Highway Colony',
+      'Zirakpur, District SAS Nagar',
+      'Punjab 140603, India',
+    ],
     phones: ['+91 88474 70616', '+91 83602 84690'],
   },
 };

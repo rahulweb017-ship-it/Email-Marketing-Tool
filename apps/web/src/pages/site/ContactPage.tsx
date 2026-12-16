@@ -37,7 +37,7 @@ export default function ContactPage() {
     { icon: Mail, label: 'Email us', value: SITE.email, href: `mailto:${SITE.email}` },
     { icon: Mail, label: 'Sales and plans', value: SITE.salesEmail, href: `mailto:${SITE.salesEmail}` },
     ...SITE.company.phones.map((p, i) => ({ icon: Phone, label: i ? 'Phone (alternate)' : 'Phone', value: p, href: `tel:${p.replace(/[^+\d]/g, '')}` })),
-    { icon: Building2, label: 'Company', value: `${SITE.company.name}${SITE.company.address ? `, ${SITE.company.address}` : ''}`, href: SITE.company.website },
+    { icon: Building2, label: 'Company', value: [SITE.company.name, ...SITE.company.address].join('\n'), href: SITE.company.website },
   ];
 
   return (
@@ -59,7 +59,7 @@ export default function ContactPage() {
                   </span>
                   <span>
                     <span className="block text-xs font-medium uppercase tracking-wide text-slate-500">{c.label}</span>
-                    <span className="mt-0.5 block text-sm text-slate-900">{c.value}</span>
+                    <span className="mt-0.5 block whitespace-pre-line text-sm text-slate-900">{c.value}</span>
                   </span>
                 </>
               );
