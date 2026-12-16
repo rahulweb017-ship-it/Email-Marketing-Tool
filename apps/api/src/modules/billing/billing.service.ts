@@ -6,6 +6,7 @@ import { redis } from '../../config/redis.js';
 import { AppError } from '../../shared/middleware/error-handler.js';
 import { createNotification } from '../notifications/notification.service.js';
 import { getCallMinutesUsage, getOrgLimits, getWhatsAppUsage, invalidateLimitsCache } from '../usage/usage.service.js';
+import { razorpayEnabled } from './billing-razorpay.service.js';
 import { upiUri } from '../whatsapp/whatsapp-payment.utils.js';
 import {
   billingState, daysLeft, nextExpiry, periodEnd, quoteFor, reminderDue, trialEnd, topupPack, topupPeriod, topupPrice, topupPacksFor, isFreePlan, type Cycle,
@@ -178,6 +179,7 @@ export async function getBilling(orgId: string) {
   ]);
   const b = limits.billing;
   return {
+    razorpay_enabled: await razorpayEnabled(),
     state: b.state,
     cycle: b.cycle,
     period_end: b.period_end,
@@ -277,7 +279,7 @@ export async function pendingRequestCount() {
 }
 
 /** Payment received: switch the plan on for a month / year (paying early extends from the current end). */
-export async function approveRequest(adminId: string, id: string, input: { payment_ref?: string; cycle?: Cycle; admin_note?: string }) {
+export async function approveRequest(adminId: string | null, id: string, input: { payment_ref?: string; cycle?: Cycle; admin_note?: string }) {
   const req = await db('plan_requests').where('id', id).first();
   if (!req) throw new AppError(404, 'Request not found');
   if (req.status !== 'pending') throw new AppError(400, `This request is already ${req.status}`);
@@ -289,6 +291,12 @@ export async function approveRequest(adminId: string, id: string, input: { payme
   const currentEnd = billingState(org, now) === 'active' ? org.plan_expires_at : null;
   const expires = nextExpiry(currentEnd, cycle, now);
   await db.transaction(async (trx) => {
+    // Only one approval wins (Razorpay's browser callback and webhook can arrive together)
+    const claimed = await trx('plan_requests').where({ id, status: 'pending' }).update({
+      status: 'approved', cycle, payment_ref: input.payment_ref || req.payment_ref, admin_note: input.admin_note || null,
+      handled_by: adminId, handled_at: now, updated_at: now,
+    });
+    if (!claimed) throw new AppError(409, 'This request was already handled');
     await trx('organizations').where('id', org.id).update({
       plan_id: req.bundle_plan_id,
       addon_plan_ids: req.bundle_plan_id ? [] : req.module_plan_ids,
@@ -297,10 +305,6 @@ export async function approveRequest(adminId: string, id: string, input: { payme
       plan_expires_at: expires,
       plan_reminded_at: null,
       updated_at: now,
-    });
-    await trx('plan_requests').where('id', id).update({
-      status: 'approved', cycle, payment_ref: input.payment_ref || req.payment_ref, admin_note: input.admin_note || null,
-      handled_by: adminId, handled_at: now, updated_at: now,
     });
   });
   await invalidateLimitsCache(org.id);
@@ -315,12 +319,13 @@ export async function approveRequest(adminId: string, id: string, input: { payme
 }
 
 /** A top-up's payment arrived: it adds to this month's allowance (India time). */
-async function approveTopup(adminId: string, req: any, input: { payment_ref?: string; admin_note?: string }) {
+async function approveTopup(adminId: string | null, req: any, input: { payment_ref?: string; admin_note?: string }) {
   const now = new Date();
-  await db('plan_requests').where({ id: req.id, status: 'pending' }).update({
+  const claimed = await db('plan_requests').where({ id: req.id, status: 'pending' }).update({
     status: 'approved', topup_period: topupPeriod(now), payment_ref: input.payment_ref || req.payment_ref, admin_note: input.admin_note || null,
     handled_by: adminId, handled_at: now, updated_at: now,
   });
+  if (!claimed) throw new AppError(409, 'This request was already handled');
   await invalidateLimitsCache(req.org_id);
   const shaped = await shapeRequest(await db('plan_requests').where('id', req.id).first());
   await createNotification(req.org_id, {

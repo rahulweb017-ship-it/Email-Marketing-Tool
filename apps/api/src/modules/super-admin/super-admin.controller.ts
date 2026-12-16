@@ -15,6 +15,7 @@ import {
 } from './super-admin.schema.js';
 import { parsePagination, paginatedResponse } from '../../shared/utils/pagination.js';
 import * as senderHealth from '../sending/sender-health.service.js';
+import * as rzp from '../billing/billing-razorpay.service.js';
 
 export const superAdminRouter = Router();
 
@@ -46,6 +47,18 @@ superAdminRouter.get('/sender-health', async (req: Request, res: Response, next:
       senderHealth.openAlertCount(),
     ]);
     res.json({ accounts, alerts, open });
+  } catch (err) { next(err); }
+});
+
+superAdminRouter.get('/payment-settings', async (_req: Request, res: Response, next: NextFunction) => {
+  try { res.json(await rzp.getRazorpaySettings()); } catch (err) { next(err); }
+});
+
+superAdminRouter.put('/payment-settings', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const saved = await rzp.saveRazorpaySettings(req.user!.id, req.body || {});
+    await superAdminService.logAudit(req.user!.id, 'payment_settings.update', null, { key_id: saved.key_id, live: saved.live }, req.ip);
+    res.json(saved);
   } catch (err) { next(err); }
 });
 

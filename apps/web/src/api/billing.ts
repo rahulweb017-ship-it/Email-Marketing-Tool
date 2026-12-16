@@ -69,6 +69,7 @@ export interface PlanRequest {
 export interface Meter { used: number; limit: number | null }
 
 export interface BillingInfo {
+  razorpay_enabled?: boolean;
   state: BillingState;
   cycle: 'trial' | Cycle | null;
   period_end: string | null;
@@ -147,6 +148,9 @@ export const billingApi = {
   switchTrial: (sel: Selection) => api.post<BillingInfo>('/billing/trial', sel).then((r) => r.data),
   request: (sel: Selection, cycle: Cycle, note?: string) =>
     api.post<PlanRequest>('/billing/request', { ...sel, cycle, note: note || undefined }).then((r) => r.data),
+  razorpayOrder: (id: string) => api.post<RazorpayOrder>(`/billing/request/${id}/razorpay`).then((r) => r.data),
+  razorpayConfirm: (body: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }) =>
+    api.post<{ status: string }>('/billing/razorpay/confirm', body).then((r) => r.data),
   markPaid: (id: string, payment_ref: string) =>
     api.post<PlanRequest>(`/billing/request/${id}/paid`, { payment_ref }).then((r) => r.data),
   cancel: (id: string) => api.post(`/billing/request/${id}/cancel`),
@@ -164,3 +168,21 @@ export const planRequestsAdminApi = {
   reject: (id: string, admin_note: string) =>
     api.post<PlanRequest>(`/super-admin/plan-requests/${id}/reject`, { admin_note }).then((r) => r.data),
 };
+
+export interface RazorpayOrder {
+  key_id: string; order_id: string; amount: number; currency: string; name: string; description: string;
+  prefill: { name: string; email: string }; notes: Record<string, string>;
+}
+
+/** Load Razorpay's checkout script once. */
+export function loadRazorpay(): Promise<any> {
+  const w = window as any;
+  if (w.Razorpay) return Promise.resolve(w.Razorpay);
+  return new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    s.onload = () => (w.Razorpay ? resolve(w.Razorpay) : reject(new Error('Razorpay did not load')));
+    s.onerror = () => reject(new Error('Could not load Razorpay. Check your internet connection.'));
+    document.body.appendChild(s);
+  });
+}

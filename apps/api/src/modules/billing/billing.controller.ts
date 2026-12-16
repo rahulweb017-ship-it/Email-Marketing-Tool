@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { authenticate, checkTenantStatus, requireRole } from '../auth/auth.middleware.js';
 import { approveRequestSchema, markPaidSchema, planRequestSchema, rejectRequestSchema, topupRequestSchema, trialSchema } from './billing.schema.js';
 import * as billing from './billing.service.js';
+import * as razorpay from './billing-razorpay.service.js';
 import { logAudit } from '../super-admin/super-admin.service.js';
 
 export const billingRouter = Router();
@@ -46,6 +47,28 @@ billingRouter.post('/request/:id/paid', requireRole('admin'), async (req, res, n
 
 billingRouter.post('/request/:id/cancel', requireRole('admin'), async (req, res, next) => {
   try { await billing.cancelRequest(org(req), String(req.params.id)); res.status(204).end(); } catch (err) { next(err); }
+});
+
+// Razorpay checkout ("Pay now")
+billingRouter.post('/request/:id/razorpay', requireRole('admin'), async (req, res, next) => {
+  try { res.json(await razorpay.startCheckout(org(req), req.user!.id, String(req.params.id))); } catch (err) { next(err); }
+});
+billingRouter.post('/razorpay/confirm', requireRole('admin'), async (req, res, next) => {
+  try { res.json(await razorpay.confirmCheckout(org(req), req.body || {})); } catch (err) { next(err); }
+});
+
+/** Razorpay webhook for plan payments, mounted at the root: POST /webhooks/billing/razorpay */
+export const billingWebhookRouter = Router();
+billingWebhookRouter.post('/webhooks/billing/razorpay', async (req, res) => {
+  try {
+    await razorpay.handleWebhook((req as any).rawBody, req.header('x-razorpay-signature'), req.body);
+    res.sendStatus(200);
+  } catch (err: any) {
+    const code = err?.statusCode;
+    if (code === 401 || code === 404) { res.sendStatus(code); return; }
+    console.error('[billing] Razorpay webhook failed:', err.message);
+    res.sendStatus(500); // Razorpay retries
+  }
 });
 
 /** Super-admin side, mounted under /api/v1/super-admin (requireSuperAdmin is applied there). */

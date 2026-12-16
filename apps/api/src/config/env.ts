@@ -88,6 +88,10 @@ export const env = {
   // Shown as-is; write \n for new lines, e.g. "Account name: …\nA/c no: …\nIFSC: …"
   BILLING_BANK_DETAILS: (process.env.BILLING_BANK_DETAILS || '').replace(/\\n/g, '\n'),
   BILLING_CONTACT_EMAIL: process.env.BILLING_CONTACT_EMAIL || '',
+  // Razorpay checkout for plans and top-ups (Softdeviser's own account). Empty = manual payment only.
+  RAZORPAY_KEY_ID: process.env.RAZORPAY_KEY_ID || '',
+  RAZORPAY_KEY_SECRET: process.env.RAZORPAY_KEY_SECRET || '',
+  RAZORPAY_WEBHOOK_SECRET: process.env.RAZORPAY_WEBHOOK_SECRET || '',
 
   // "Rabbit Growth Mail": our own mail server (Maddy). The app hands mail to a relay that listens on
   // localhost only, and signs DKIM itself with each customer domain's key.

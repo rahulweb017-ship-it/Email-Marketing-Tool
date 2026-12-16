@@ -43,7 +43,7 @@ import { voiceWebhookRouter } from './modules/voice/voice.webhook.js';
 import { mediaRouter } from './modules/media/media.controller.js';
 import { aiRouter } from './modules/ai/ai.controller.js';
 import { leadsRouter, leadsWebhookRouter } from './modules/leads/leads.controller.js';
-import { billingRouter } from './modules/billing/billing.controller.js';
+import { billingRouter, billingWebhookRouter } from './modules/billing/billing.controller.js';
 import { publicEnquiryRouter, enquiryAdminRouter } from './modules/enquiries/enquiry.controller.js';
 import { confirmSubscription } from './modules/lists/list.service.js';
 import { AppError } from './shared/middleware/error-handler.js';
@@ -137,6 +137,7 @@ app.use('/', whatsappStoreWebhookRouter);
 app.use('/', whatsappPaymentPublicRouter);
 app.use('/', voiceWebhookRouter);
 app.use('/', leadsWebhookRouter);
+app.use('/', billingWebhookRouter);
 
 // Also mount tracking under /api/v1 for frontend proxy access (preferences endpoints)
 app.use('/api/v1', trackingRouter);

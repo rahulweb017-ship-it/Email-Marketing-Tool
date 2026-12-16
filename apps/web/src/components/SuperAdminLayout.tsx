@@ -17,6 +17,7 @@ const navItems = [
   { path: '/super-admin/tenants', label: 'Tenants', icon: Building2, hint: 'Customer companies and status' },
   { path: '/super-admin/plans', label: 'Plans', icon: CreditCard, hint: 'Pricing, limits and features' },
   { path: '/super-admin/plan-requests', label: 'Plan requests', icon: Receipt, hint: 'Payments to check and approve' },
+  { path: '/super-admin/payment-settings', label: 'Payment settings', icon: CreditCard, hint: 'Razorpay keys for online plan payments' },
   { path: '/super-admin/sender-health', label: 'Sender health', icon: ShieldAlert, hint: 'Bounces, spam complaints, paused senders' },
   { path: '/super-admin/enquiries', label: 'Enquiries', icon: Inbox, hint: 'Demo requests from the website' },
   { path: '/super-admin/audit-logs', label: 'Audit Logs', icon: ClipboardList, hint: 'Who changed what, and when' },

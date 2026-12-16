@@ -136,7 +136,7 @@ export default function BillingPanel({ paused = false }: { paused?: boolean }) {
       </div>
 
       {billing.pending_request && (
-        <PaymentCard request={billing.pending_request} canAct={isAdmin} onChanged={refresh} />
+        <PaymentCard request={billing.pending_request} canAct={isAdmin} onChanged={refresh} online={!!billing.razorpay_enabled} />
       )}
 
       {!isAdmin && !billing.pending_request && billing.state !== 'legacy' && (
@@ -196,7 +196,7 @@ export default function BillingPanel({ paused = false }: { paused?: boolean }) {
       )}
 
       {billing.pending_topup && (
-        <PaymentCard request={billing.pending_topup} canAct={isAdmin} onChanged={refresh} />
+        <PaymentCard request={billing.pending_topup} canAct={isAdmin} onChanged={refresh} online={!!billing.razorpay_enabled} />
       )}
 
       {billing.state !== 'paused' && (

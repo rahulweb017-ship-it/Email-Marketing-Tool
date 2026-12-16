@@ -1,18 +1,21 @@
 import { useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { CheckCircle2, Clock, Copy, ExternalLink, X } from 'lucide-react';
-import { billingApi, formatINR, requestKindLabel, type PlanRequest } from '../../api/billing';
+import { CheckCircle2, Clock, Copy, CreditCard, ExternalLink, X } from 'lucide-react';
+import { billingApi, formatINR, loadRazorpay, requestKindLabel, type PlanRequest } from '../../api/billing';
 
 const errMsg = (err: any, fallback: string) => err?.response?.data?.message || err?.response?.data?.error || fallback;
 
 /** A plan request waiting for payment: how to pay (UPI QR / link, bank transfer), "I've paid", cancel. */
-export default function PaymentCard({ request, canAct, onChanged }: {
+export default function PaymentCard({ request, canAct, onChanged, online = false }: {
   request: PlanRequest;
   canAct: boolean;
   onChanged: () => void;
+  /** Razorpay checkout is set up on the server */
+  online?: boolean;
 }) {
   const [ref, setRef] = useState(request.payment_ref || '');
-  const [busy, setBusy] = useState<'' | 'paid' | 'cancel'>('');
+  const [busy, setBusy] = useState<'' | 'paid' | 'cancel' | 'online'>('');
+  const [paidOnline, setPaidOnline] = useState(false);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState('');
   const pay = request.payment;
@@ -28,6 +31,30 @@ export default function PaymentCard({ request, canAct, onChanged }: {
     try { await billingApi.markPaid(request.id, ref.trim()); onChanged(); }
     catch (err) { setError(errMsg(err, 'Could not save that')); }
     finally { setBusy(''); }
+  };
+
+  const payOnline = async () => {
+    setBusy('online'); setError('');
+    try {
+      const [Razorpay, order] = await Promise.all([loadRazorpay(), billingApi.razorpayOrder(request.id)]);
+      const checkout = new Razorpay({
+        key: order.key_id, order_id: order.order_id, amount: order.amount, currency: order.currency,
+        name: order.name, description: order.description, prefill: order.prefill, notes: order.notes,
+        theme: { color: '#e11d48' },
+        handler: async (resp: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }) => {
+          setBusy('online');
+          try { await billingApi.razorpayConfirm(resp); setPaidOnline(true); onChanged(); }
+          catch (err) { setError(errMsg(err, 'Payment received, but we could not confirm it yet. It will switch on within a few minutes; contact us if not.')); }
+          finally { setBusy(''); }
+        },
+        modal: { ondismiss: () => setBusy('') },
+      });
+      checkout.on('payment.failed', (r: any) => setError(r?.error?.description || 'The payment failed. Please try again.'));
+      checkout.open();
+    } catch (err) {
+      setError(errMsg(err, 'Could not start the payment'));
+      setBusy('');
+    }
   };
 
   const cancel = async () => {
@@ -55,6 +82,25 @@ export default function PaymentCard({ request, canAct, onChanged }: {
           </button>
         )}
       </div>
+
+      {online && canAct && !request.paid_marked_at && (
+        <div className="mt-4 rounded-lg border border-primary-200 bg-primary-50 p-4 dark:border-primary-800 dark:bg-primary-900/20">
+          {paidOnline ? (
+            <p className="flex items-center gap-2 text-sm font-medium text-green-700"><CheckCircle2 className="h-4 w-4" /> Paid. Your plan is active now.</p>
+          ) : (
+            <>
+              <button onClick={payOnline} disabled={!!busy}
+                className="inline-flex items-center gap-2 rounded-lg bg-primary-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-50">
+                <CreditCard className="h-4 w-4" /> {busy === 'online' ? 'Opening…' : `Pay ${formatINR(request.amount)} now`}
+              </button>
+              <p className="mt-2 text-xs text-gray-600 dark:text-gray-300">UPI, cards, netbanking or wallets, through Razorpay. Your plan starts as soon as the payment goes through.</p>
+            </>
+          )}
+        </div>
+      )}
+      {online && !request.paid_marked_at && pay && (pay.upi_uri || pay.bank_details) && (
+        <p className="mt-4 text-xs font-medium uppercase tracking-wide text-gray-500">Or pay by bank transfer / UPI and tell us</p>
+      )}
 
       {request.paid_marked_at ? (
         <div className="mt-4 flex items-start gap-2 rounded-lg bg-green-50 dark:bg-green-900/20 p-3 text-sm text-green-800 dark:text-green-300">
