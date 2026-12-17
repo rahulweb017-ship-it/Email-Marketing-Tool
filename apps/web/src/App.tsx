@@ -60,6 +60,7 @@ const EnquiriesPage = lazy(() => import('./pages/super-admin/EnquiriesPage'));
 const HomePage = lazy(() => import('./pages/site/HomePage'));
 const AboutPage = lazy(() => import('./pages/site/AboutPage'));
 const ComparePage = lazy(() => import('./pages/site/ComparePage'));
+const LandingPage = lazy(() => import('./pages/site/LandingPage'));
 const BlogPage = lazy(() => import('./pages/site/BlogPage'));
 const BlogPostPage = lazy(() => import('./pages/site/BlogPage').then((m) => ({ default: m.BlogPostPage })));
 const LegalPage = lazy(() => import('./pages/site/LegalPage'));
@@ -155,6 +156,8 @@ export default function App() {
       <Route path="/blog/:slug" element={<BlogPostPage />} />
           <Route path="/legal/:slug" element={<LegalPage />} />
       <Route path="/features" element={<FeaturesPage />} />
+      {['indiamart-lead-management', 'pharma-crm', 'payment-reminder-software', 'whatsapp-marketing-software', 'email-marketing-software', 'ai-calling-software']
+        .map((s) => <Route key={s} path={`/${s}`} element={<LandingPage />} />)}
       <Route path="/pricing" element={<PricingPage />} />
       <Route path="/billing" element={<BillingRoute />} />
       <Route path="/features/:slug" element={<FeatureDetailPage />} />

@@ -38,7 +38,7 @@ export async function seedBlog() {
     }).onConflict('slug').ignore();
   }
   const rows = TOPIC_SEED.map(([keyword, category, region, link_to], i) => ({ keyword, category, region, link_to, priority: TOPIC_SEED.length - i }));
-  await db('blog_topics').insert(rows).onConflict('keyword').ignore();
+  await db('blog_topics').insert(rows).onConflict('keyword').merge(['link_to']);
 }
 
 // ---------- Public ----------
@@ -115,7 +115,7 @@ What it does:
 - Leads: pipeline (new, contacted, interested, negotiation, won, lost), IndiaMART CRM import every 5 minutes, instant WhatsApp reply and AI call to new leads, share leads in turn between salespeople, AI sorting of hot/warm/cold and junk, follow-up sequences (pharma preset on day 1, 3, 7, 15).
 - AI calling: AI voice agents that call leads in Hindi or English, qualify them and save the answers.
 - Plans in INR: Free, Starter Rs 1,999/month, Pro Rs 4,999/month, Enterprise Rs 9,999/month; 14-day free trial.
-Pages you may link to: /features/whatsapp, /features/email-campaigns, /features/leads, /features/ai-calling, /features/automation, /features/online-stores, /pricing, /compare, /signup.`;
+Pages you may link to: /whatsapp-marketing-software, /email-marketing-software, /indiamart-lead-management, /pharma-crm, /payment-reminder-software, /ai-calling-software, /features/automation, /features/online-stores, /pricing, /compare, /signup.`;
 
 const SYSTEM = `You write the blog for Rabbit Growth, a marketing software company in India. You write like an experienced marketer who has done this work for Indian small and mid-sized businesses: practical, specific and honest.
 Rules:

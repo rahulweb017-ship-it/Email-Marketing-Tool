@@ -5,7 +5,7 @@ import { LEGAL_DOCS } from './legalData';
 import { ChevronDown, Menu, X, Mail } from 'lucide-react';
 import clsx from 'clsx';
 import { useAuthStore } from '../../stores/auth.store';
-import { FEATURES, SITE } from './siteData';
+import { FEATURES, SITE, SOLUTIONS } from './siteData';
 
 const NAV = [
   { to: '/', label: 'Home' },
@@ -47,6 +47,12 @@ function FeaturesMenu() {
             </span>
           </Link>
         ))}
+        <div className="col-span-3 mt-1 border-t border-slate-100 px-3 pt-3">
+          <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Solutions</div>
+          <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1.5 text-sm">
+            {SOLUTIONS.map((s) => <Link key={s.slug} to={`/${s.slug}`} className="font-medium text-slate-700 hover:text-brand-700">{s.label}</Link>)}
+          </div>
+        </div>
         <div className="col-span-3 mt-1 flex items-center justify-between rounded-xl bg-slate-50 px-4 py-3 text-xs">
           <span className="text-slate-600">Try every feature free for 14 days. No card needed.</span>
           <span className="flex gap-4 font-semibold">
@@ -153,6 +159,9 @@ function Header() {
                           <f.icon className="h-4 w-4 shrink-0" /> {f.name}
                         </Link>
                       ))}
+                      {SOLUTIONS.map((x) => (
+                        <Link key={x.slug} to={`/${x.slug}`} className="flex items-center gap-2 rounded-lg px-2 py-2 text-sm font-medium text-brand-700">{x.label}</Link>
+                      ))}
                     </div>
                   )}
                 </div>
@@ -192,16 +201,16 @@ function Footer() {
         <div>
           <h3 className="text-sm font-semibold text-slate-900">Features</h3>
           <ul className="mt-4 space-y-2.5 text-sm">
-            {FEATURES.slice(0, 6).map((f) => (
+            {FEATURES.map((f) => (
               <li key={f.slug}><Link to={`/features/${f.slug}`} className="text-slate-600 hover:text-brand-700">{f.name}</Link></li>
             ))}
           </ul>
         </div>
         <div>
-          <h3 className="text-sm font-semibold text-slate-900">More</h3>
+          <h3 className="text-sm font-semibold text-slate-900">Solutions</h3>
           <ul className="mt-4 space-y-2.5 text-sm">
-            {FEATURES.slice(6).map((f) => (
-              <li key={f.slug}><Link to={`/features/${f.slug}`} className="text-slate-600 hover:text-brand-700">{f.name}</Link></li>
+            {SOLUTIONS.map((s) => (
+              <li key={s.slug}><Link to={`/${s.slug}`} className="text-slate-600 hover:text-brand-700">{s.label}</Link></li>
             ))}
             <li><Link to="/features" className="text-slate-600 hover:text-brand-700">All features</Link></li>
             <li><Link to="/pricing" className="text-slate-600 hover:text-brand-700">Pricing</Link></li>

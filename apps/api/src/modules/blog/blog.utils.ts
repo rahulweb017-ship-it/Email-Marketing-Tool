@@ -44,7 +44,7 @@ export const pickRegion = (intlShare: number, rand = Math.random()): 'in' | 'int
 
 /** Internal links an AI post may use: our own pages only, nothing external. */
 export function isInternalPath(to: string): boolean {
-  return /^\/(features(\/[a-z0-9-]+)?|pricing|compare|blog(\/[a-z0-9-]+)?|contact|signup|register|about)$/.test(to);
+  return /^\/(features(\/[a-z0-9-]+)?|pricing|compare|blog(\/[a-z0-9-]+)?|contact|signup|register|about|whatsapp-marketing-software|email-marketing-software|indiamart-lead-management|pharma-crm|payment-reminder-software|ai-calling-software)$/.test(to);
 }
 
 /** Problems that stop an AI post from being published. Empty = fine. */

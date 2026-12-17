@@ -350,3 +350,13 @@ export interface Testimonial {
  * The testimonials section on the home page stays hidden while this list is empty.
  */
 export const TESTIMONIALS: Testimonial[] = [];
+
+/** Keyword landing pages (content comes from the API: /api/v1/public/landing/:slug). */
+export const SOLUTIONS: { slug: string; label: string }[] = [
+  { slug: 'indiamart-lead-management', label: 'IndiaMART lead management' },
+  { slug: 'pharma-crm', label: 'Pharma CRM (PCD franchise)' },
+  { slug: 'payment-reminder-software', label: 'Payment reminders' },
+  { slug: 'whatsapp-marketing-software', label: 'WhatsApp marketing' },
+  { slug: 'email-marketing-software', label: 'Email marketing' },
+  { slug: 'ai-calling-software', label: 'AI calling' },
+];

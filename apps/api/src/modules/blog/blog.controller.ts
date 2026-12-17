@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import * as blog from './blog.service.js';
 import { coverSvg } from './blog-cover.utils.js';
+import { LANDING_PAGES, landingBySlug } from './landing-pages.js';
 import { llmsFullTxt, llmsTxt, robotsTxt, seoFor, sitemapXml } from './seo.service.js';
 
 /** Public: /api/v1/public/blog and /api/v1/public/seo */
@@ -29,6 +30,16 @@ publicBlogRouter.get('/blog/:slug', async (req, res, next) => {
     res.set('Cache-Control', 'public, max-age=300');
     res.json(post);
   } catch (err) { next(err); }
+});
+
+publicBlogRouter.get('/landing', (_req, res) => {
+  res.set('Cache-Control', 'public, max-age=600').json(LANDING_PAGES.map((p) => ({ slug: p.slug, eyebrow: p.eyebrow, h1: p.h1, description: p.description })));
+});
+publicBlogRouter.get('/landing/:slug', (req, res) => {
+  const page = landingBySlug(String(req.params.slug));
+  if (!page) { res.status(404).json({ message: 'Page not found' }); return; }
+  const related = page.related.map(landingBySlug).filter(Boolean).map((p) => ({ slug: p!.slug, eyebrow: p!.eyebrow, h1: p!.h1, description: p!.description }));
+  res.set('Cache-Control', 'public, max-age=600').json({ ...page, related });
 });
 
 publicBlogRouter.get('/seo', async (req, res, next) => {

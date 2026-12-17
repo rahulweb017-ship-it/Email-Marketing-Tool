@@ -4,6 +4,7 @@
 import { env } from '../../config/env.js';
 import { db } from '../../config/database.js';
 import { blocksToHtml, escapeHtml as e, type BlogBlock } from './blog.utils.js';
+import { LANDING_PAGES, landingBySlug } from './landing-pages.js';
 
 const BASE = () => env.APP_URL.replace(/\/+$/, '');
 const BRAND = 'Rabbit Growth';
@@ -11,8 +12,9 @@ const BRAND = 'Rabbit Growth';
 interface Page { title: string; description: string; h1: string; intro: string; links?: [string, string][] }
 
 const MAIN_LINKS: [string, string][] = [
-  ['/features/whatsapp', 'WhatsApp marketing software'], ['/features/email-campaigns', 'Email marketing software'],
-  ['/features/leads', 'Lead management and IndiaMART leads'], ['/features/ai-calling', 'AI calling software'],
+  ['/whatsapp-marketing-software', 'WhatsApp marketing software'], ['/email-marketing-software', 'Email marketing software'],
+  ['/indiamart-lead-management', 'IndiaMART lead management'], ['/pharma-crm', 'Pharma CRM'],
+  ['/payment-reminder-software', 'Payment reminder software'], ['/ai-calling-software', 'AI calling software'],
   ['/pricing', 'Pricing in INR'], ['/blog', 'Blog'],
 ];
 
@@ -111,6 +113,27 @@ export async function seoFor(rawPath: string): Promise<SeoResult | null> {
     }
     return pageResult(path, STATIC[path], extra);
   }
+  const landing = landingBySlug(path.slice(1));
+  if (landing) {
+    const L = landing;
+    return {
+      status: 200, title: L.title, description: L.description, canonical: `${BASE()}${path}`, type: 'website',
+      jsonld: [
+        crumbs([['Home', '/'], [L.eyebrow, path]]),
+        faqSchema(L.faq),
+        { '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: `${BRAND}: ${L.eyebrow}`, applicationCategory: 'BusinessApplication', operatingSystem: 'Web',
+          description: L.description, url: `${BASE()}${path}`, offers: { '@type': 'AggregateOffer', priceCurrency: 'INR', lowPrice: '0', highPrice: '9999', offerCount: 4 } },
+      ],
+      html: `<header><a href="/">${BRAND}</a></header><main><h1>${e(L.h1)}</h1><p>${e(L.intro)}</p>`
+        + `<h2>The problem</h2>${L.pains.map((p) => `<h3>${e(p.title)}</h3><p>${e(p.text)}</p>`).join('')}`
+        + `<h2>How it works</h2><ol>${L.steps.map((s) => `<li><strong>${e(s.title)}.</strong> ${e(s.text)}</li>`).join('')}</ol>`
+        + `<h2>Features</h2><ul>${L.features.map((f) => `<li><strong>${e(f.title)}:</strong> ${e(f.text)}</li>`).join('')}</ul>`
+        + `<h2>Who it is for</h2><ul>${L.audience.map((a) => `<li>${e(a)}</li>`).join('')}</ul>`
+        + faqHtml(L.faq)
+        + `<p><a href="/signup">Start your 14-day free trial</a> · <a href="/pricing">See pricing</a></p>`
+        + `<ul>${L.related.map(landingBySlug).filter(Boolean).map((r) => `<li><a href="/${r!.slug}">${e(r!.h1)}</a></li>`).join('')}</ul>${navHtml()}</main>`,
+    };
+  }
   let m = path.match(/^\/features\/([a-z0-9-]+)$/);
   if (m && FEATURES[m[1]]) return pageResult(path, FEATURES[m[1]], [crumbs([['Home', '/'], ['Features', '/features'], [FEATURES[m[1]].h1, path]])]);
   m = path.match(/^\/legal\/([a-z0-9-]+)$/);
@@ -144,6 +167,7 @@ export async function sitemapXml(): Promise<string> {
   const today = new Date().toISOString().slice(0, 10);
   const urls: [string, string, string][] = [
     ...Object.keys(STATIC).filter((p) => !['/register', '/signup'].includes(p)).map((p) => [p, today, p === '/' || p === '/blog' ? '1.0' : '0.8'] as [string, string, string]),
+    ...LANDING_PAGES.map((p) => [`/${p.slug}`, today, '1.0'] as [string, string, string]),
     ...Object.keys(FEATURES).map((s) => [`/features/${s}`, today, '0.9'] as [string, string, string]),
     ...Object.keys(LEGAL).map((s) => [`/legal/${s}`, today, '0.2'] as [string, string, string]),
   ];
@@ -169,7 +193,7 @@ async function planLines(): Promise<string[]> {
   const plans = await db('plans').where('is_public', true).orderBy('kind').orderBy('price_monthly')
     .select('display_name', 'kind', 'price_monthly', 'price_yearly', 'max_contacts', 'max_emails_per_month', 'max_whatsapp_messages_per_month', 'max_call_minutes_per_month', 'max_users');
   const rs = (n: any) => `Rs ${Number(n).toLocaleString('en-IN')}`;
-  const lim = (n: any, label: string) => (n === null ? `unlimited ${label}` : Number(n) ? `${Number(n).toLocaleString('en-IN')} ${label}` : '');
+  const lim = (n: any, label: string) => (n === null ? `unlimited ${label}` : Number(n) ? `${Number(n).toLocaleString('en-IN')} ${Number(n) === 1 ? label.replace(/s$/, '') : label}` : '');
   return plans.map((p: any) => `- ${p.display_name}${p.kind === 'module' ? ' (single module)' : ''}: ${Number(p.price_monthly) ? `${rs(p.price_monthly)}/month or ${rs(p.price_yearly)}/year` : 'free forever'}${p.kind === 'bundle'
     ? `; ${[lim(p.max_contacts, 'contacts'), lim(p.max_emails_per_month, 'emails/month'), lim(p.max_whatsapp_messages_per_month, 'WhatsApp messages/month'), lim(p.max_call_minutes_per_month, 'AI call minutes/month'), lim(p.max_users, 'users')].filter(Boolean).join(', ')}` : ''}`);
 }
@@ -188,6 +212,9 @@ Key facts:
 
 ## Product
 ${Object.entries(FEATURES).map(([s, f]) => `- [${f.h1}](${b}/features/${s}): ${f.description}`).join('\n')}
+
+## Solutions
+${LANDING_PAGES.map((p) => `- [${p.eyebrow}](${b}/${p.slug}): ${p.description}`).join('\n')}
 
 ## Pricing
 - [Pricing](${b}/pricing): plans, limits and FAQ

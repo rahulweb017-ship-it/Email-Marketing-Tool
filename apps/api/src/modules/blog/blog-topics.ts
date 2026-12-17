@@ -6,14 +6,14 @@ export type Region = 'in' | 'intl';
 export const BLOG_CATEGORIES = ['WhatsApp', 'Email', 'Leads & sales', 'Pharma', 'Industries', 'Payments', 'AI'] as const;
 type Row = [string, (typeof BLOG_CATEGORIES)[number], Region, string];
 
-// Existing feature pages for now; switch to the dedicated landing pages in the keyword map once built.
-const WA = '/features/whatsapp';
-const EM = '/features/email-campaigns';
-const LD = '/features/leads';
-const IM = '/features/leads';
-const PH = '/features/leads';
-const PR = '/features/whatsapp';
-const AI = '/features/ai-calling';
+// Keyword landing pages (landing-pages.ts)
+const WA = '/whatsapp-marketing-software';
+const EM = '/email-marketing-software';
+const LD = '/indiamart-lead-management';
+const IM = '/indiamart-lead-management';
+const PH = '/pharma-crm';
+const PR = '/payment-reminder-software';
+const AI = '/ai-calling-software';
 
 export const TOPIC_SEED: Row[] = [
   // WhatsApp, India
