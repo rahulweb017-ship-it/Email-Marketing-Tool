@@ -13,7 +13,7 @@ import {
 const FAQ = [
   { q: 'Is the 14-day trial really free?', a: 'Yes. Pick any plan, or your own set of modules, and use it free for 14 days. No card or payment is needed to start. During the trial, WhatsApp is capped at 500 messages, AI calling at 15 minutes and AI at 200 credits.' },
   { q: 'What happens when the trial ends?', a: 'If you haven\'t chosen a paid plan, your account is paused. Nothing is deleted: your contacts, campaigns, chats and settings stay exactly as they were, and everything comes back as soon as you pay.' },
-  { q: 'How do I pay?', a: 'Choose a plan in Settings → Plan & billing and pay by UPI (scan the QR with any UPI app) or bank transfer. Enter your transaction ID and we switch your plan on, usually within a few hours on working days.' },
+  { q: 'How do I pay?', a: 'Choose a plan in Settings → Plan & billing and click Pay now: UPI, cards, netbanking or wallets through Razorpay, and your plan starts as soon as the payment goes through. You can also pay by bank transfer and enter the transaction ID; we then switch your plan on within a few hours on working days.' },
   { q: 'Does it renew automatically?', a: 'No. Nothing is charged automatically. We remind you 3 days and 1 day before your plan ends, and you renew when you want to. Renewing early adds the new period after the current one.' },
   { q: 'Can I change plans later?', a: 'Yes. Move up, move down, or add modules whenever you like from Plan & billing.' },
   { q: 'What is "Build your own"?', a: 'Pay only for the modules you need: Email, WhatsApp, Social media or AI calling. Leads, Copilot, contacts, lists and segments come with every plan. If a bundle works out cheaper, we\'ll tell you.' },

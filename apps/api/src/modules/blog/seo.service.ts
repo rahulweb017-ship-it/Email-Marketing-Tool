@@ -47,6 +47,24 @@ const STATIC: Record<string, Page> = {
   '/blog': { title: 'Blog | WhatsApp, Email & Lead Generation Tips for Indian Businesses', description: 'Practical guides on WhatsApp marketing, email deliverability, IndiaMART leads, payment reminders and AI for Indian businesses. New posts every day.', h1: 'Grow with email, WhatsApp and AI', intro: 'Practical guides for Indian businesses.' },
 };
 
+/** Plain answers AI assistants and Google can quote. Keep in step with the pricing page FAQ. */
+export const SITE_FAQ: { q: string; a: string }[] = [
+  { q: 'What is Rabbit Growth?', a: 'Rabbit Growth is an all-in-one marketing and sales software for Indian businesses, made by Softdeviser (Zirakpur, Punjab, India). It combines WhatsApp marketing, email campaigns, a leads pipeline with IndiaMART import, AI calling, payment reminders and automation in one app.' },
+  { q: 'How much does Rabbit Growth cost?', a: 'There is a free plan at Rs 0. Paid plans are Starter at Rs 1,999 a month, Pro at Rs 4,999 a month and Enterprise at Rs 9,999 a month (yearly plans cost 10 months). You can also buy single modules: Social Rs 499, Email Rs 799, WhatsApp Rs 999 and AI calling Rs 2,499 a month. Every paid plan has a 14-day free trial with no card.' },
+  { q: 'Who is Rabbit Growth for?', a: 'Small and growing businesses in India that sell on WhatsApp and phone: pharma PCD franchise and third-party manufacturers, manufacturers and wholesalers buying IndiaMART leads, clinics, coaching institutes, real estate, D2C and Shopify stores, travel agents and service businesses.' },
+  { q: 'Does Rabbit Growth support the official WhatsApp Business API?', a: 'Yes. It works with the official Meta WhatsApp Cloud API (with approved templates) and also with QR-linked WhatsApp numbers. Bulk sends are paced to protect the number, and there is a shared team inbox, AI replies, payment links and payment reminders.' },
+  { q: 'Can Rabbit Growth import IndiaMART leads?', a: 'Yes. Paste your IndiaMART CRM key and new enquiries are pulled every 5 minutes. Each lead can get an instant WhatsApp reply, an AI call, an AI hot/warm/cold rating, a salesperson in turn, and follow-up messages on day 1, 3, 7 and 15 that stop when the lead replies.' },
+  { q: 'Does Rabbit Growth have AI calling?', a: 'Yes. AI voice agents call leads in Hindi, English and other Indian languages, ask your qualifying questions, and save the answers and a summary to the lead.' },
+  { q: 'How do I pay for Rabbit Growth?', a: 'Online with UPI, cards, netbanking or wallets through Razorpay (the plan starts as soon as payment goes through), or by bank transfer. Plans do not renew automatically, and GST invoices are available.' },
+  { q: 'Is Rabbit Growth an alternative to Mailchimp, Interakt or WATI?', a: 'It covers the same ground as an email tool like Mailchimp and a WhatsApp tool like Interakt or WATI in one app, plus a leads pipeline and AI calling, priced in rupees for Indian businesses.' },
+];
+
+const faqSchema = (faq: { q: string; a: string }[]) => ({
+  '@context': 'https://schema.org', '@type': 'FAQPage',
+  mainEntity: faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })),
+});
+const faqHtml = (faq: { q: string; a: string }[]) => `<section><h2>Frequently asked questions</h2>${faq.map((f) => `<h3>${e(f.q)}</h3><p>${e(f.a)}</p>`).join('')}</section>`;
+
 export interface SeoResult { status: number; title: string; description: string; canonical: string; type: string; jsonld: object[]; html: string; noindex?: boolean }
 
 const ORG = () => ({
@@ -79,6 +97,12 @@ export async function seoFor(rawPath: string): Promise<SeoResult | null> {
       '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: BRAND, applicationCategory: 'BusinessApplication', operatingSystem: 'Web',
       offers: { '@type': 'AggregateOffer', priceCurrency: 'INR', lowPrice: '0', highPrice: '9999', offerCount: 4 },
     }] : [crumbs([['Home', '/'], [STATIC[path].h1, path]])];
+    if (path === '/' || path === '/pricing') {
+      const faq = path === '/' ? SITE_FAQ : SITE_FAQ.filter((f) => /cost|pay|free/i.test(f.q));
+      const r = pageResult(path, STATIC[path], [...extra, faqSchema(faq)]);
+      r.html = r.html.replace('</main>', `${faqHtml(faq)}</main>`);
+      return r;
+    }
     if (path === '/blog') {
       const posts = await db('blog_posts').where('status', 'published').where('published_at', '<=', new Date()).orderBy('published_at', 'desc').limit(30).select('slug', 'title', 'excerpt');
       const r = pageResult(path, STATIC[path], extra);
@@ -107,7 +131,7 @@ export async function seoFor(rawPath: string): Promise<SeoResult | null> {
       },
       crumbs([['Home', '/'], ['Blog', '/blog'], [post.title, path]]),
     ];
-    if (faq.length) jsonld.push({ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) });
+    if (faq.length) jsonld.push(faqSchema(faq));
     return {
       status: 200, title: post.meta_title || `${post.title} | ${BRAND}`, description: post.meta_description || post.excerpt, canonical: url, type: 'article', jsonld,
       html: `<header><a href="/">${BRAND}</a> / <a href="/blog">Blog</a></header><main><article><h1>${e(post.title)}</h1><img src="/api/v1/public/blog/${post.slug}/cover.svg" alt="${e(post.title)}" width="1200" height="630" style="max-width:100%;height:auto" /><p>${e(post.excerpt)}</p>${blocksToHtml(post.blocks as BlogBlock[])}${faq.length ? `<h2>Frequently asked questions</h2>${faq.map((f) => `<h3>${e(f.q)}</h3><p>${e(f.a)}</p>`).join('')}` : ''}</article>${navHtml()}</main>`,
@@ -132,5 +156,77 @@ export async function sitemapXml(): Promise<string> {
 export function robotsTxt(): string {
   const appPaths = ['/api/', '/login', '/login-redirect', '/welcome', '/billing', '/settings', '/campaigns', '/contacts', '/lists', '/segments',
     '/templates', '/automations', '/whatsapp', '/calls', '/leads', '/social', '/copilot', '/transactional', '/super-admin', '/pay/', '/confirm/', '/preferences/', '/t/', '/r/', '/w/'];
-  return `User-agent: *\n${appPaths.map((p) => `Disallow: ${p}`).join('\n')}\nAllow: /\n\nSitemap: ${BASE()}/sitemap.xml\n`;
+  const rules = `${appPaths.map((p) => `Disallow: ${p}`).join('\n')}\nAllow: /`;
+  // AI search and answer engines are welcome on the public website (same rules as everyone)
+  const aiBots = ['GPTBot', 'OAI-SearchBot', 'ChatGPT-User', 'ClaudeBot', 'Claude-SearchBot', 'Claude-User', 'PerplexityBot', 'Perplexity-User',
+    'Google-Extended', 'Applebot-Extended', 'Bingbot', 'meta-externalagent', 'CCBot', 'DuckAssistBot', 'YouBot'];
+  return `User-agent: *\n${rules}\n\n${aiBots.map((b) => `User-agent: ${b}`).join('\n')}\n${rules}\n\n# Summary for AI assistants: ${BASE()}/llms.txt\nSitemap: ${BASE()}/sitemap.xml\n`;
+}
+
+// ---------- llms.txt: a plain summary for AI assistants (https://llmstxt.org) ----------
+
+async function planLines(): Promise<string[]> {
+  const plans = await db('plans').where('is_public', true).orderBy('kind').orderBy('price_monthly')
+    .select('display_name', 'kind', 'price_monthly', 'price_yearly', 'max_contacts', 'max_emails_per_month', 'max_whatsapp_messages_per_month', 'max_call_minutes_per_month', 'max_users');
+  const rs = (n: any) => `Rs ${Number(n).toLocaleString('en-IN')}`;
+  const lim = (n: any, label: string) => (n === null ? `unlimited ${label}` : Number(n) ? `${Number(n).toLocaleString('en-IN')} ${label}` : '');
+  return plans.map((p: any) => `- ${p.display_name}${p.kind === 'module' ? ' (single module)' : ''}: ${Number(p.price_monthly) ? `${rs(p.price_monthly)}/month or ${rs(p.price_yearly)}/year` : 'free forever'}${p.kind === 'bundle'
+    ? `; ${[lim(p.max_contacts, 'contacts'), lim(p.max_emails_per_month, 'emails/month'), lim(p.max_whatsapp_messages_per_month, 'WhatsApp messages/month'), lim(p.max_call_minutes_per_month, 'AI call minutes/month'), lim(p.max_users, 'users')].filter(Boolean).join(', ')}` : ''}`);
+}
+
+export async function llmsTxt(): Promise<string> {
+  const b = BASE();
+  return `# Rabbit Growth
+
+> Rabbit Growth is an all-in-one marketing and sales software for Indian small and mid-sized businesses: WhatsApp marketing, email campaigns, a leads pipeline with IndiaMART import, AI calling, payment reminders and automation in one app, priced in Indian rupees. It is a product of Softdeviser, an Indian software company (Zirakpur, Punjab).
+
+Key facts:
+- Website: ${b} | Company: Softdeviser (https://www.softdeviser.com) | Contact: contact@rabbitgrowth.si, +91 88474 70616
+- Free plan, then Starter Rs 1,999, Pro Rs 4,999 and Enterprise Rs 9,999 per month; 14-day free trial, no card
+- Official WhatsApp Business (Meta Cloud) API and QR-linked numbers; Hindi and English AI calling
+- Best for: pharma PCD franchise and third-party manufacturers, IndiaMART sellers, clinics, coaching, real estate, D2C stores
+
+## Product
+${Object.entries(FEATURES).map(([s, f]) => `- [${f.h1}](${b}/features/${s}): ${f.description}`).join('\n')}
+
+## Pricing
+- [Pricing](${b}/pricing): plans, limits and FAQ
+- [Compare](${b}/compare): Rabbit Growth compared with single-channel tools
+
+## Company
+- [About](${b}/about)
+- [Contact](${b}/contact)
+- [Terms](${b}/legal/terms-and-conditions), [Privacy](${b}/legal/privacy-policy), [Refunds](${b}/legal/refund-policy)
+
+## Guides
+- [Blog](${b}/blog): practical guides on WhatsApp marketing, email deliverability, IndiaMART leads, payment reminders and AI for Indian businesses
+
+## Optional
+- [Full details for AI assistants](${b}/llms-full.txt)
+`;
+}
+
+export async function llmsFullTxt(): Promise<string> {
+  const b = BASE();
+  const posts = await db('blog_posts').where('status', 'published').where('published_at', '<=', new Date()).orderBy('published_at', 'desc').limit(100).select('slug', 'title', 'excerpt');
+  return `# Rabbit Growth: full details
+
+${(await llmsTxt()).split('\n').slice(2, 3).join('')}
+
+## What it does
+${Object.entries(FEATURES).map(([s, f]) => `### ${f.h1}\n${f.intro} ${f.description}\nPage: ${b}/features/${s}`).join('\n\n')}
+
+## Plans and prices (live from the app, in Indian rupees)
+${(await planLines()).join('\n')}
+Yearly plans cost the same as 10 months. Plans do not renew automatically. Payment by UPI, card, netbanking or wallets (Razorpay) or bank transfer; GST invoices available. Top-ups: 1,000 AI credits Rs 299, 5,000 Rs 999; AI calling minutes 100 for Rs 600 and 500 for Rs 3,000.
+
+## Frequently asked questions
+${SITE_FAQ.map((f) => `Q: ${f.q}\nA: ${f.a}`).join('\n\n')}
+
+## Company
+Rabbit Growth is built, sold and supported by Softdeviser, SOHO 316, Cabin No. 1, Third Floor, Block B, VIP Road, near Medi Square, Zirakpur, District SAS Nagar, Punjab 140603, India. Phone +91 88474 70616, +91 83602 84690. Email contact@rabbitgrowth.si. Support hours Monday to Saturday, 10:00 to 19:00 IST.
+
+## Guides (${posts.length})
+${posts.map((p: any) => `- [${p.title}](${b}/blog/${p.slug}): ${p.excerpt}`).join('\n')}
+`;
 }

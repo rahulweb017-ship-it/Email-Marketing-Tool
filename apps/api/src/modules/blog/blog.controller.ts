@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import * as blog from './blog.service.js';
 import { coverSvg } from './blog-cover.utils.js';
-import { robotsTxt, seoFor, sitemapXml } from './seo.service.js';
+import { llmsFullTxt, llmsTxt, robotsTxt, seoFor, sitemapXml } from './seo.service.js';
 
 /** Public: /api/v1/public/blog and /api/v1/public/seo */
 export const publicBlogRouter = Router();
@@ -43,6 +43,12 @@ publicBlogRouter.get('/seo', async (req, res, next) => {
 export const seoRootRouter = Router();
 seoRootRouter.get('/sitemap.xml', async (_req, res, next) => {
   try { res.type('application/xml').set('Cache-Control', 'public, max-age=3600').send(await sitemapXml()); } catch (err) { next(err); }
+});
+seoRootRouter.get('/llms.txt', async (_req, res, next) => {
+  try { res.type('text/plain; charset=utf-8').set('Cache-Control', 'public, max-age=3600').send(await llmsTxt()); } catch (err) { next(err); }
+});
+seoRootRouter.get('/llms-full.txt', async (_req, res, next) => {
+  try { res.type('text/plain; charset=utf-8').set('Cache-Control', 'public, max-age=3600').send(await llmsFullTxt()); } catch (err) { next(err); }
 });
 seoRootRouter.get('/robots.txt', (_req, res) => { res.type('text/plain').send(robotsTxt()); });
 

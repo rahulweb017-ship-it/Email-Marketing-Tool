@@ -16,6 +16,8 @@ const apiProxy = {
   '/webhooks': api,
   '/sitemap.xml': api,
   '/robots.txt': api,
+  '/llms.txt': api,
+  '/llms-full.txt': api,
   '/media': api,
   // Live call audio (telephony provider WebSocket) is served by the voice gateway process.
   '/voice': { target: 'http://localhost:3002', ws: true, changeOrigin: true },
