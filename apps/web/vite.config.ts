@@ -62,7 +62,7 @@ function seoInject(): Plugin {
             .replace(/<title>[\s\S]*?<\/title>/, '')
             .replace(/<meta name="description"[^>]*>/, '')
             .replace('</head>', `    ${head}\n  </head>`)
-            .replace('<div id="root"></div>', `<div id="root">${seo.html}</div>`);
+            .replace('<div id="root"></div>', `<div id="root"><div style="max-width:760px;margin:0 auto;padding:40px 24px;font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#334155;line-height:1.7">${seo.html}</div></div>`);
           res.statusCode = seo.status || 200;
           res.setHeader('Content-Type', 'text/html; charset=utf-8');
           res.setHeader('Cache-Control', 'no-cache');

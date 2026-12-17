@@ -110,7 +110,7 @@ export async function seoFor(rawPath: string): Promise<SeoResult | null> {
     if (faq.length) jsonld.push({ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) });
     return {
       status: 200, title: post.meta_title || `${post.title} | ${BRAND}`, description: post.meta_description || post.excerpt, canonical: url, type: 'article', jsonld,
-      html: `<header><a href="/">${BRAND}</a> / <a href="/blog">Blog</a></header><main><article><h1>${e(post.title)}</h1><img src="/api/v1/public/blog/${post.slug}/cover.svg" alt="${e(post.title)}" width="1200" height="630" /><p>${e(post.excerpt)}</p>${blocksToHtml(post.blocks as BlogBlock[])}${faq.length ? `<h2>Frequently asked questions</h2>${faq.map((f) => `<h3>${e(f.q)}</h3><p>${e(f.a)}</p>`).join('')}` : ''}</article>${navHtml()}</main>`,
+      html: `<header><a href="/">${BRAND}</a> / <a href="/blog">Blog</a></header><main><article><h1>${e(post.title)}</h1><img src="/api/v1/public/blog/${post.slug}/cover.svg" alt="${e(post.title)}" width="1200" height="630" style="max-width:100%;height:auto" /><p>${e(post.excerpt)}</p>${blocksToHtml(post.blocks as BlogBlock[])}${faq.length ? `<h2>Frequently asked questions</h2>${faq.map((f) => `<h3>${e(f.q)}</h3><p>${e(f.a)}</p>`).join('')}` : ''}</article>${navHtml()}</main>`,
     };
   }
   return null;

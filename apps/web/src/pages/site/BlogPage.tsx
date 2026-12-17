@@ -37,8 +37,8 @@ function PostCard({ post }: { post: BlogListItem }) {
 function FeaturedCard({ post }: { post: BlogListItem }) {
   return (
     <Link to={`/blog/${post.slug}`}
-      className="group grid overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm transition hover:shadow-xl md:grid-cols-2">
-      <div className="overflow-hidden"><Cover slug={post.slug} title={post.title} className="h-full transition duration-500 group-hover:scale-105" /></div>
+      className="group grid items-center overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm transition hover:shadow-xl md:grid-cols-2">
+      <div className="overflow-hidden md:m-5 md:rounded-2xl"><Cover slug={post.slug} title={post.title} className="transition duration-500 group-hover:scale-105" /></div>
       <div className="flex flex-col justify-center p-7 sm:p-10">
         <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide">
           <span className="text-brand-700">Latest</span><span className="text-slate-300">·</span><span className="text-slate-500">{post.category}</span>
