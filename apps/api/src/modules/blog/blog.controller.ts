@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import * as blog from './blog.service.js';
+import { coverSvg } from './blog-cover.utils.js';
 import { robotsTxt, seoFor, sitemapXml } from './seo.service.js';
 
 /** Public: /api/v1/public/blog and /api/v1/public/seo */
@@ -8,7 +9,16 @@ export const publicBlogRouter = Router();
 publicBlogRouter.get('/blog', async (req, res, next) => {
   try {
     res.set('Cache-Control', 'public, max-age=300');
-    res.json(await blog.listPosts({ category: req.query.category ? String(req.query.category) : undefined, page: Number(req.query.page) || 1 }));
+    const s = (k: string) => (req.query[k] ? String(req.query[k]) : undefined);
+    res.json(await blog.listPosts({ category: s('category'), region: s('region'), q: s('q'), sort: s('sort') as any, page: Number(req.query.page) || 1, limit: Number(req.query.limit) || undefined }));
+  } catch (err) { next(err); }
+});
+
+publicBlogRouter.get('/blog/:slug/cover.svg', async (req, res, next) => {
+  try {
+    const post = await blog.coverFor(String(req.params.slug));
+    if (!post) { res.sendStatus(404); return; }
+    res.type('image/svg+xml').set('Cache-Control', 'public, max-age=86400').send(coverSvg(post));
   } catch (err) { next(err); }
 });
 

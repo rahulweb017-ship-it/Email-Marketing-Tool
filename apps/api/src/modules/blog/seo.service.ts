@@ -101,6 +101,7 @@ export async function seoFor(rawPath: string): Promise<SeoResult | null> {
       {
         '@context': 'https://schema.org', '@type': 'BlogPosting', headline: post.title, description: post.meta_description || post.excerpt,
         datePublished: new Date(post.published_at).toISOString(), dateModified: new Date(post.updated_at).toISOString(),
+        image: `${BASE()}/api/v1/public/blog/${post.slug}/cover.svg`,
         mainEntityOfPage: url, inLanguage: post.region === 'in' ? 'en-IN' : 'en',
         author: { '@type': 'Organization', name: `${BRAND} team` }, publisher: { '@type': 'Organization', name: 'Softdeviser', url: 'https://www.softdeviser.com' },
       },
@@ -109,7 +110,7 @@ export async function seoFor(rawPath: string): Promise<SeoResult | null> {
     if (faq.length) jsonld.push({ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) });
     return {
       status: 200, title: post.meta_title || `${post.title} | ${BRAND}`, description: post.meta_description || post.excerpt, canonical: url, type: 'article', jsonld,
-      html: `<header><a href="/">${BRAND}</a> / <a href="/blog">Blog</a></header><main><article><h1>${e(post.title)}</h1><p>${e(post.excerpt)}</p>${blocksToHtml(post.blocks as BlogBlock[])}${faq.length ? `<h2>Frequently asked questions</h2>${faq.map((f) => `<h3>${e(f.q)}</h3><p>${e(f.a)}</p>`).join('')}` : ''}</article>${navHtml()}</main>`,
+      html: `<header><a href="/">${BRAND}</a> / <a href="/blog">Blog</a></header><main><article><h1>${e(post.title)}</h1><img src="/api/v1/public/blog/${post.slug}/cover.svg" alt="${e(post.title)}" width="1200" height="630" /><p>${e(post.excerpt)}</p>${blocksToHtml(post.blocks as BlogBlock[])}${faq.length ? `<h2>Frequently asked questions</h2>${faq.map((f) => `<h3>${e(f.q)}</h3><p>${e(f.a)}</p>`).join('')}` : ''}</article>${navHtml()}</main>`,
     };
   }
   return null;

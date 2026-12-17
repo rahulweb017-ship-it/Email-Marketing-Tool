@@ -18,10 +18,15 @@ export interface BlogPost extends BlogListItem {
   updated_at: string;
   related: BlogListItem[];
 }
-export interface BlogList { posts: BlogListItem[]; total: number; page: number; pages: number; categories: string[] }
+export interface BlogList {
+  posts: BlogListItem[]; total: number; page: number; pages: number; limit: number; all: number;
+  categories: { name: string; count: number }[];
+}
+export interface BlogQuery { category?: string; region?: string; q?: string; sort?: string; page?: number; limit?: number }
+export const coverUrl = (slug: string) => `/api/v1/public/blog/${slug}/cover.svg`;
 
 export const blogApi = {
-  list: (params: { category?: string; page?: number }) => api.get<BlogList>('/public/blog', { params }).then((r) => r.data),
+  list: (params: BlogQuery) => api.get<BlogList>('/public/blog', { params }).then((r) => r.data),
   get: (slug: string) => api.get<BlogPost>(`/public/blog/${slug}`).then((r) => r.data),
 };
 

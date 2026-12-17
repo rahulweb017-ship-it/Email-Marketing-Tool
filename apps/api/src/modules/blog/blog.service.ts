@@ -45,15 +45,36 @@ export async function seedBlog() {
 
 const LIST_COLS = ['slug', 'title', 'excerpt', 'category', 'region', 'minutes', 'published_at'];
 
-export async function listPosts(opts: { category?: string; page?: number; limit?: number } = {}) {
-  const limit = Math.min(60, opts.limit || 24);
+export interface ListOpts { category?: string; region?: string; q?: string; sort?: 'new' | 'old' | 'short'; page?: number; limit?: number }
+
+export async function listPosts(opts: ListOpts = {}) {
+  const limit = Math.min(48, Math.max(3, opts.limit || 12));
   const page = Math.max(1, opts.page || 1);
-  const q = db('blog_posts').where('status', 'published').where('published_at', '<=', new Date());
+  const live = () => db('blog_posts').where('status', 'published').where('published_at', '<=', new Date());
+  const q = live();
   if (opts.category) q.where('category', opts.category);
+  if (opts.region === 'in' || opts.region === 'intl') q.where('region', opts.region);
+  const term = (opts.q || '').trim().slice(0, 80);
+  if (term) {
+    const like = `%${term.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
+    q.where((w) => w.whereILike('title', like).orWhereILike('excerpt', like).orWhereILike('keyword', like));
+  }
   const [{ n }] = await q.clone().count('id as n');
-  const posts = await q.orderBy('published_at', 'desc').limit(limit).offset((page - 1) * limit).select(LIST_COLS);
-  const categories = (await db('blog_posts').where('status', 'published').distinct('category')).map((r: any) => r.category).sort();
-  return { posts, total: Number(n), page, pages: Math.max(1, Math.ceil(Number(n) / limit)), categories };
+  if (opts.sort === 'old') q.orderBy('published_at', 'asc');
+  else if (opts.sort === 'short') q.orderBy('minutes', 'asc').orderBy('published_at', 'desc');
+  else q.orderBy('published_at', 'desc');
+  const posts = await q.limit(limit).offset((page - 1) * limit).select(LIST_COLS);
+  const counts = await live().groupBy('category').select('category').count('id as n');
+  const [{ total_all }] = await live().count('id as total_all');
+  return {
+    posts, total: Number(n), page, pages: Math.max(1, Math.ceil(Number(n) / limit)), limit,
+    categories: counts.map((c: any) => ({ name: c.category, count: Number(c.n) })).sort((x: any, y: any) => y.count - x.count),
+    all: Number(total_all),
+  };
+}
+
+export async function coverFor(slug: string) {
+  return db('blog_posts').where({ slug, status: 'published' }).first('slug', 'title', 'category');
 }
 
 export async function getPost(slug: string) {
