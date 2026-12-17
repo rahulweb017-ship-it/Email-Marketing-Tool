@@ -1,77 +1,78 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { useAuthStore } from './stores/auth.store';
-import Layout from './components/Layout';
-import SuperAdminLayout from './components/SuperAdminLayout';
-import LoginPage from './pages/LoginPage';
-import RegisterPage from './pages/RegisterPage';
-import DashboardPage from './pages/DashboardPage';
-import ContactsPage from './pages/ContactsPage';
-import ListsPage from './pages/ListsPage';
-import CampaignsPage from './pages/CampaignsPage';
-import TemplatesPage from './pages/TemplatesPage';
-import TemplateEditorPage from './pages/TemplateEditorPage';
-import AutomationsPage from './pages/AutomationsPage';
-import AutomationEditorPage from './pages/AutomationEditorPage';
-import SettingsPage from './pages/SettingsPage';
-import ContactProfilePage from './pages/ContactProfilePage';
-import SegmentsPage from './pages/SegmentsPage';
-import LeadsPage from './pages/LeadsPage';
-import CopilotPage from './pages/CopilotPage';
-import CampaignAnalyticsPage from './pages/CampaignAnalyticsPage';
-import CampaignComparePage from './pages/CampaignComparePage';
-import TransactionalPage from './pages/TransactionalPage';
-import SuperAdminDashboard from './pages/super-admin/SuperAdminDashboard';
-import TenantsListPage from './pages/super-admin/TenantsListPage';
-import TenantDetailPage from './pages/super-admin/TenantDetailPage';
-import PlansManagementPage from './pages/super-admin/PlansManagementPage';
-import SuperAdminAuditPage from './pages/super-admin/SuperAdminAuditPage';
-import ConfirmSubscriptionPage from './pages/ConfirmSubscriptionPage';
-import PreferenceCenterPage from './pages/PreferenceCenterPage';
-import SocialMediaPage from './pages/SocialMediaPage';
-import SocialAccountsPage from './pages/SocialAccountsPage';
-import SocialPostComposer from './pages/SocialPostComposer';
-import SocialCalendarPage from './pages/SocialCalendarPage';
-import SocialCreatePage from './pages/SocialCreatePage';
-import WhatsAppDashboardPage from './pages/whatsapp/WhatsAppDashboardPage';
-import WhatsAppAccountsPage from './pages/whatsapp/WhatsAppAccountsPage';
-import WhatsAppInboxPage from './pages/whatsapp/WhatsAppInboxPage';
-import WhatsAppCampaignsPage from './pages/whatsapp/WhatsAppCampaignsPage';
-import WhatsAppCampaignDetailPage from './pages/whatsapp/WhatsAppCampaignDetailPage';
-import WhatsAppTemplatesPage from './pages/whatsapp/WhatsAppTemplatesPage';
-import WhatsAppAIPage from './pages/whatsapp/WhatsAppAIPage';
-import WhatsAppLinksPage from './pages/whatsapp/WhatsAppLinksPage';
-import WhatsAppBotsPage from './pages/whatsapp/WhatsAppBotsPage';
-import WhatsAppStoresPage from './pages/whatsapp/WhatsAppStoresPage';
-import WhatsAppPaymentsPage from './pages/whatsapp/WhatsAppPaymentsPage';
-import WhatsAppBillsPage from './pages/whatsapp/WhatsAppBillsPage';
-import PayPage from './pages/PayPage';
-import OnboardingPage from './pages/OnboardingPage';
+const Layout = lazy(() => import('./components/Layout'));
+const SuperAdminLayout = lazy(() => import('./components/SuperAdminLayout'));
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const RegisterPage = lazy(() => import('./pages/RegisterPage'));
+const DashboardPage = lazy(() => import('./pages/DashboardPage'));
+const ContactsPage = lazy(() => import('./pages/ContactsPage'));
+const ListsPage = lazy(() => import('./pages/ListsPage'));
+const CampaignsPage = lazy(() => import('./pages/CampaignsPage'));
+const TemplatesPage = lazy(() => import('./pages/TemplatesPage'));
+const TemplateEditorPage = lazy(() => import('./pages/TemplateEditorPage'));
+const AutomationsPage = lazy(() => import('./pages/AutomationsPage'));
+const AutomationEditorPage = lazy(() => import('./pages/AutomationEditorPage'));
+const SettingsPage = lazy(() => import('./pages/SettingsPage'));
+const ContactProfilePage = lazy(() => import('./pages/ContactProfilePage'));
+const SegmentsPage = lazy(() => import('./pages/SegmentsPage'));
+const LeadsPage = lazy(() => import('./pages/LeadsPage'));
+const CopilotPage = lazy(() => import('./pages/CopilotPage'));
+const CampaignAnalyticsPage = lazy(() => import('./pages/CampaignAnalyticsPage'));
+const CampaignComparePage = lazy(() => import('./pages/CampaignComparePage'));
+const TransactionalPage = lazy(() => import('./pages/TransactionalPage'));
+const SuperAdminDashboard = lazy(() => import('./pages/super-admin/SuperAdminDashboard'));
+const TenantsListPage = lazy(() => import('./pages/super-admin/TenantsListPage'));
+const TenantDetailPage = lazy(() => import('./pages/super-admin/TenantDetailPage'));
+const PlansManagementPage = lazy(() => import('./pages/super-admin/PlansManagementPage'));
+const SuperAdminAuditPage = lazy(() => import('./pages/super-admin/SuperAdminAuditPage'));
+const ConfirmSubscriptionPage = lazy(() => import('./pages/ConfirmSubscriptionPage'));
+const PreferenceCenterPage = lazy(() => import('./pages/PreferenceCenterPage'));
+const SocialMediaPage = lazy(() => import('./pages/SocialMediaPage'));
+const SocialAccountsPage = lazy(() => import('./pages/SocialAccountsPage'));
+const SocialPostComposer = lazy(() => import('./pages/SocialPostComposer'));
+const SocialCalendarPage = lazy(() => import('./pages/SocialCalendarPage'));
+const SocialCreatePage = lazy(() => import('./pages/SocialCreatePage'));
+const WhatsAppDashboardPage = lazy(() => import('./pages/whatsapp/WhatsAppDashboardPage'));
+const WhatsAppAccountsPage = lazy(() => import('./pages/whatsapp/WhatsAppAccountsPage'));
+const WhatsAppInboxPage = lazy(() => import('./pages/whatsapp/WhatsAppInboxPage'));
+const WhatsAppCampaignsPage = lazy(() => import('./pages/whatsapp/WhatsAppCampaignsPage'));
+const WhatsAppCampaignDetailPage = lazy(() => import('./pages/whatsapp/WhatsAppCampaignDetailPage'));
+const WhatsAppTemplatesPage = lazy(() => import('./pages/whatsapp/WhatsAppTemplatesPage'));
+const WhatsAppAIPage = lazy(() => import('./pages/whatsapp/WhatsAppAIPage'));
+const WhatsAppLinksPage = lazy(() => import('./pages/whatsapp/WhatsAppLinksPage'));
+const WhatsAppBotsPage = lazy(() => import('./pages/whatsapp/WhatsAppBotsPage'));
+const WhatsAppStoresPage = lazy(() => import('./pages/whatsapp/WhatsAppStoresPage'));
+const WhatsAppPaymentsPage = lazy(() => import('./pages/whatsapp/WhatsAppPaymentsPage'));
+const WhatsAppBillsPage = lazy(() => import('./pages/whatsapp/WhatsAppBillsPage'));
+const PayPage = lazy(() => import('./pages/PayPage'));
+const OnboardingPage = lazy(() => import('./pages/OnboardingPage'));
 import ModuleGate from './components/ModuleGate';
-import WhatsAppBotEditorPage from './pages/whatsapp/WhatsAppBotEditorPage';
-import VoiceDashboardPage from './pages/voice/VoiceDashboardPage';
-import VoiceCallsPage from './pages/voice/VoiceCallsPage';
-import VoiceCallDetailPage from './pages/voice/VoiceCallDetailPage';
-import VoiceAgentsPage from './pages/voice/VoiceAgentsPage';
-import VoiceCampaignsPage from './pages/voice/VoiceCampaignsPage';
-import VoiceCampaignDetailPage from './pages/voice/VoiceCampaignDetailPage';
-import VoiceNumbersPage from './pages/voice/VoiceNumbersPage';
-import EnquiriesPage from './pages/super-admin/EnquiriesPage';
-import HomePage from './pages/site/HomePage';
-import AboutPage from './pages/site/AboutPage';
-import ComparePage from './pages/site/ComparePage';
-import BlogPage, { BlogPostPage } from './pages/site/BlogPage';
-import LegalPage from './pages/site/LegalPage';
-import FeaturesPage from './pages/site/FeaturesPage';
-import FeatureDetailPage from './pages/site/FeatureDetailPage';
-import ContactPage from './pages/site/ContactPage';
-import EnquiryPage from './pages/site/EnquiryPage';
-import PricingPage from './pages/site/PricingPage';
-import BillingPage from './pages/BillingPage';
-import PlanRequestsPage from './pages/super-admin/PlanRequestsPage';
-import SenderHealthPage from './pages/super-admin/SenderHealthPage';
-import PaymentSettingsPage from './pages/super-admin/PaymentSettingsPage';
-import BlogAdminPage from './pages/super-admin/BlogAdminPage';
+const WhatsAppBotEditorPage = lazy(() => import('./pages/whatsapp/WhatsAppBotEditorPage'));
+const VoiceDashboardPage = lazy(() => import('./pages/voice/VoiceDashboardPage'));
+const VoiceCallsPage = lazy(() => import('./pages/voice/VoiceCallsPage'));
+const VoiceCallDetailPage = lazy(() => import('./pages/voice/VoiceCallDetailPage'));
+const VoiceAgentsPage = lazy(() => import('./pages/voice/VoiceAgentsPage'));
+const VoiceCampaignsPage = lazy(() => import('./pages/voice/VoiceCampaignsPage'));
+const VoiceCampaignDetailPage = lazy(() => import('./pages/voice/VoiceCampaignDetailPage'));
+const VoiceNumbersPage = lazy(() => import('./pages/voice/VoiceNumbersPage'));
+const EnquiriesPage = lazy(() => import('./pages/super-admin/EnquiriesPage'));
+const HomePage = lazy(() => import('./pages/site/HomePage'));
+const AboutPage = lazy(() => import('./pages/site/AboutPage'));
+const ComparePage = lazy(() => import('./pages/site/ComparePage'));
+const BlogPage = lazy(() => import('./pages/site/BlogPage'));
+const BlogPostPage = lazy(() => import('./pages/site/BlogPage').then((m) => ({ default: m.BlogPostPage })));
+const LegalPage = lazy(() => import('./pages/site/LegalPage'));
+const FeaturesPage = lazy(() => import('./pages/site/FeaturesPage'));
+const FeatureDetailPage = lazy(() => import('./pages/site/FeatureDetailPage'));
+const ContactPage = lazy(() => import('./pages/site/ContactPage'));
+const EnquiryPage = lazy(() => import('./pages/site/EnquiryPage'));
+const PricingPage = lazy(() => import('./pages/site/PricingPage'));
+const BillingPage = lazy(() => import('./pages/BillingPage'));
+const PlanRequestsPage = lazy(() => import('./pages/super-admin/PlanRequestsPage'));
+const SenderHealthPage = lazy(() => import('./pages/super-admin/SenderHealthPage'));
+const PaymentSettingsPage = lazy(() => import('./pages/super-admin/PaymentSettingsPage'));
+const BlogAdminPage = lazy(() => import('./pages/super-admin/BlogAdminPage'));
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading, user, isImpersonating } = useAuthStore();
@@ -145,6 +146,7 @@ export default function App() {
   }, []);
 
   return (
+    <Suspense fallback={<LoadingScreen />}>
     <Routes>
       <Route path="/" element={<HomeRoute />} />
       <Route path="/about" element={<AboutPage />} />
@@ -235,6 +237,7 @@ export default function App() {
         element={
           <ProtectedRoute>
             <Layout>
+              <Suspense fallback={<div className="p-8 text-sm text-gray-400">Loading...</div>}>
               <Routes>
                 <Route path="/" element={<DashboardPage />} />
                 <Route path="/copilot" element={<CopilotPage />} />
@@ -277,10 +280,12 @@ export default function App() {
                 {/* <Route path="/forms" element={<SignupFormsPage />} /> Hidden — managed from super admin */}
                 <Route path="/settings" element={<SettingsPage />} />
               </Routes>
+              </Suspense>
             </Layout>
           </ProtectedRoute>
         }
       />
     </Routes>
+    </Suspense>
   );
 }
